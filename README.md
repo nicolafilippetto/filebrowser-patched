@@ -19,6 +19,8 @@ The paths, user, port and database are those of the official `v2.63.23` image, s
 
 Users, permissions, rules and shares are kept, and the official image can still open the database afterwards. Back it up first anyway. Everybody has to log in once after the upgrade.
 
+Versions are numbered `YEAR.MONTH.RELEASE`, such as `2026.12.1`, so that they cannot be mistaken for the official ones and show how recent the last fixes are. All of them are based on the official 2.63.23.
+
 To build it yourself: `docker build -t filebrowser .`, adding `--target s6` for the s6 variant.
 
 ## What is different
