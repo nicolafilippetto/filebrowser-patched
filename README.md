@@ -73,6 +73,12 @@ They are in a file of their own next to the database: `filebrowser.audit.db` for
 - It has the names and addresses of people, so check which rules on privacy apply to you.
 - If it cannot be opened, File Browser works without it. Both the page and the console say so.
 
+If the console says `permission denied`, the user of the container can write to the database but not create files next to it. Create the file for it, with the path and the user you use, and restart the container:
+
+```sh
+sudo install -o 1000 -g 1000 -m 640 /dev/null /path/to/database/filebrowser.audit.db
+```
+
 ## Known limitations
 
 - **Command execution, runner and hooks** are off by default and must stay so: they are [unsafe by design](https://github.com/filebrowser/filebrowser/issues/5199), and that was not addressed.
