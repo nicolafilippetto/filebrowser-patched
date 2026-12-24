@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gorilla/mux"
 	"golang.org/x/text/cases"
@@ -177,93 +178,115 @@ var userPostHandler = withAdmin(func(w http.ResponseWriter, r *http.Request, d *
 	return http.StatusCreated, nil
 })
 
-var userPutHandler = withSelfOrAdmin(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
-	req, err := getUser(w, r)
-	if err != nil {
-		return http.StatusBadRequest, err
-	}
+func userPutHandler(tokenExpireTime time.Duration) handleFunc {
+	return withSelfOrAdmin(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+		req, err := getUser(w, r)
+		if err != nil {
+			return http.StatusBadRequest, err
+		}
 
-	if d.settings.AuthMethod == auth.MethodJSONAuth {
-		var sensibleFields = map[string]struct{}{
-			"all":          {},
-			"username":     {},
-			"password":     {},
-			"scope":        {},
-			"lockPassword": {},
-			"commands":     {},
-			"perm":         {},
+		if d.settings.AuthMethod == auth.MethodJSONAuth {
+			var sensibleFields = map[string]struct{}{
+				"all":          {},
+				"username":     {},
+				"password":     {},
+				"scope":        {},
+				"lockPassword": {},
+				"commands":     {},
+				"perm":         {},
+			}
+
+			for _, field := range req.Which {
+				if _, ok := sensibleFields[strings.ToLower(field)]; ok {
+					if !users.CheckPwd(req.CurrentPassword, d.user.Password) {
+						return http.StatusBadRequest, fberrors.ErrCurrentPasswordIncorrect
+					}
+					break
+				}
+			}
+		}
+
+		if req.Data.ID != d.raw.(uint) {
+			return http.StatusBadRequest, nil
 		}
 
 		for _, field := range req.Which {
-			if _, ok := sensibleFields[strings.ToLower(field)]; ok {
-				if !users.CheckPwd(req.CurrentPassword, d.user.Password) {
-					return http.StatusBadRequest, fberrors.ErrCurrentPasswordIncorrect
+			if strings.ToLower(field) == "perm" || strings.ToLower(field) == "all" {
+				if req.Data.Perm.Share && !req.Data.Perm.Download {
+					return http.StatusBadRequest, fberrors.ErrShareRequiresDownload
 				}
-				break
 			}
 		}
-	}
 
-	if req.Data.ID != d.raw.(uint) {
-		return http.StatusBadRequest, nil
-	}
+		if len(req.Which) == 0 || (len(req.Which) == 1 && req.Which[0] == "all") {
+			if !d.user.Perm.Admin {
+				return http.StatusForbidden, nil
+			}
 
-	for _, field := range req.Which {
-		if strings.ToLower(field) == "perm" || strings.ToLower(field) == "all" {
-			if req.Data.Perm.Share && !req.Data.Perm.Download {
-				return http.StatusBadRequest, fberrors.ErrShareRequiresDownload
+			if req.Data.Password != "" {
+				req.Data.Password, err = users.ValidateAndHashPwd(req.Data.Password, d.settings.MinimumPasswordLength)
+				if err != nil {
+					return http.StatusBadRequest, err
+				}
+			} else {
+				var suser *users.User
+				suser, err = d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, d.raw.(uint))
+				if err != nil {
+					return http.StatusInternalServerError, err
+				}
+				req.Data.Password = suser.Password
+			}
+
+			req.Which = []string{}
+		}
+
+		for k, v := range req.Which {
+			v = cases.Title(language.English, cases.NoLower).String(v)
+			req.Which[k] = v
+
+			if v == "Password" {
+				if !d.user.Perm.Admin && d.user.LockPassword {
+					return http.StatusForbidden, nil
+				}
+
+				req.Data.Password, err = users.ValidateAndHashPwd(req.Data.Password, d.settings.MinimumPasswordLength)
+				if err != nil {
+					return http.StatusBadRequest, err
+				}
+			}
+
+			for _, f := range NonModifiableFieldsForNonAdmin {
+				if !d.user.Perm.Admin && v == f {
+					return http.StatusForbidden, nil
+				}
 			}
 		}
-	}
 
-	if len(req.Which) == 0 || (len(req.Which) == 1 && req.Which[0] == "all") {
-		if !d.user.Perm.Admin {
-			return http.StatusForbidden, nil
+		err = d.store.Users.Update(req.Data, req.Which...)
+		if err != nil {
+			return http.StatusInternalServerError, err
 		}
 
-		if req.Data.Password != "" {
-			req.Data.Password, err = users.ValidateAndHashPwd(req.Data.Password, d.settings.MinimumPasswordLength)
-			if err != nil {
-				return http.StatusBadRequest, err
-			}
-		} else {
-			var suser *users.User
-			suser, err = d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, d.raw.(uint))
+		// Changing the password ends every session of the user. Hand a new token to
+		// the one that did it, so that it is only logged out everywhere else.
+		if req.Data.ID == d.user.ID {
+			user, err := d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, d.user.ID)
 			if err != nil {
 				return http.StatusInternalServerError, err
 			}
-			req.Data.Password = suser.Password
-		}
-
-		req.Which = []string{}
-	}
-
-	for k, v := range req.Which {
-		v = cases.Title(language.English, cases.NoLower).String(v)
-		req.Which[k] = v
-
-		if v == "Password" {
-			if !d.user.Perm.Admin && d.user.LockPassword {
-				return http.StatusForbidden, nil
-			}
-
-			req.Data.Password, err = users.ValidateAndHashPwd(req.Data.Password, d.settings.MinimumPasswordLength)
-			if err != nil {
-				return http.StatusBadRequest, err
+			if user.Password != d.user.Password {
+				d.session, err = newSessionID()
+				if err != nil {
+					return http.StatusInternalServerError, err
+				}
+				token, err := signedToken(d, user, tokenExpireTime)
+				if err != nil {
+					return http.StatusInternalServerError, err
+				}
+				w.Header().Set("X-New-Token", token)
 			}
 		}
 
-		for _, f := range NonModifiableFieldsForNonAdmin {
-			if !d.user.Perm.Admin && v == f {
-				return http.StatusForbidden, nil
-			}
-		}
-	}
-
-	err = d.store.Users.Update(req.Data, req.Which...)
-	if err != nil {
-		return http.StatusInternalServerError, err
-	}
-
-	return http.StatusOK, nil
-})
+		return http.StatusOK, nil
+	})
+}

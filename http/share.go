@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"log"
 	"net/http"
 	"path/filepath"
 	"sort"
@@ -248,4 +250,72 @@ func getSharePasswordHash(body share.CreateBody) (data []byte, statuscode int, e
 	}
 
 	return hash, 0, nil
+}
+
+// trackShares finds the shares, whoever owns them, of the file or directory at
+// path and of everything below it. The function it returns must be called after
+// deleting or moving path, and removes those that were left without a file.
+// Otherwise the link would come back to life, and expose something its owner
+// never shared, as soon as another file takes the same path
+// (GHSA-r6pg-pg54-rcr5, GHSA-m8v4-4w34-rrvf).
+func trackShares(d *data, path string) func() {
+	links, err := d.store.Share.All()
+	if err != nil {
+		if !errors.Is(err, fberrors.ErrNotExist) {
+			log.Printf("WARNING: could not look up the shares of %s: %v", path, err)
+		}
+		return func() {}
+	}
+
+	target := realPath(d.user, path)
+	owners := make(map[uint]*users.User)
+	affected := make(map[string]func() error)
+	for _, link := range links {
+		owner, ok := owners[link.UserID]
+		if !ok {
+			owner, err = d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, link.UserID)
+			if err != nil {
+				owner = nil
+			}
+			owners[link.UserID] = owner
+		}
+		if owner == nil {
+			continue
+		}
+
+		if within(filepath.Clean(owner.FullPath(link.Path)), filepath.Clean(d.user.FullPath(path))) ||
+			within(realPath(owner, link.Path), target) {
+			affected[link.Hash] = func() error {
+				_, err := owner.Fs.Stat(link.Path)
+				return err
+			}
+		}
+	}
+
+	return func() {
+		for hash, stat := range affected {
+			if err := stat(); err == nil || !errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err := d.store.Share.Delete(hash); err != nil {
+				log.Printf("WARNING: could not delete share %s: %v", hash, err)
+			}
+		}
+	}
+}
+
+// within reports whether path is parent or is below it.
+func within(path, parent string) bool {
+	return path == parent || strings.HasPrefix(path, strings.TrimSuffix(parent, string(filepath.Separator))+string(filepath.Separator))
+}
+
+// realPath is the path on disk of a path of the user, with the links in the
+// directories that lead to it resolved, so that it can be compared with the one
+// another user has for the same file.
+func realPath(user *users.User, path string) string {
+	full := filepath.Clean(user.FullPath(path))
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(full)); err == nil {
+		return filepath.Join(dir, filepath.Base(full))
+	}
+	return full
 }

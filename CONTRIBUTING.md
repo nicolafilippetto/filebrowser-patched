@@ -1,6 +1,6 @@
 # Building File Browser
 
-This project is archived on 2026-09-01. Pull requests are not accepted and no further changes are merged. This document is kept as build documentation for anyone wishing to build the project from source.
+This fork only takes security and bug fixes. Features are out of scope.
 
 ## Project Structure
 

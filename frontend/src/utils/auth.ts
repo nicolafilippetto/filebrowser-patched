@@ -116,6 +116,16 @@ export async function signup(username: string, password: string) {
 }
 
 export function logout(reason?: string) {
+  // Best effort: whatever happens to this request, the token is forgotten here.
+  const jwt = localStorage.getItem("jwt");
+  if (jwt && !noAuth) {
+    fetch(`${baseURL}/api/logout`, {
+      method: "POST",
+      headers: { "X-Auth": jwt },
+      keepalive: true,
+    }).catch(() => {});
+  }
+
   document.cookie = "auth=; Max-Age=0; Path=/; SameSite=Strict;";
 
   const authStore = useAuthStore();

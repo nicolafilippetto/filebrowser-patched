@@ -1,7 +1,10 @@
+.git
+.github
 .venv
 dist
 .idea
+docs
+filebrowser
 frontend/node_modules
 frontend/dist
-filebrowser.db
-docs/index.md
+*.db

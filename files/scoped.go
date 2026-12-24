@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -250,4 +251,62 @@ func (s *ScopedFs) LstatIfPossible(name string) (os.FileInfo, bool, error) {
 		return nil, false, err
 	}
 	return s.base.LstatIfPossible(name)
+}
+
+// ResolvePath follows every symbolic link in the virtual path p and returns the
+// virtual path, relative to the root of fsys, that an operation on p really
+// reaches. Components that do not exist yet are kept as they are, and a dangling
+// link is followed to where it points, so the result also holds for a file that
+// is about to be created.
+//
+// ok is false when there is no such path: the target lies outside of the root,
+// or it cannot be resolved, in which case the operation cannot reach it either.
+func ResolvePath(fsys afero.Fs, p string) (resolved string, ok bool) {
+	base := BasePath(fsys)
+	if base == nil {
+		return "", false
+	}
+
+	root, err := filepath.EvalSymlinks(afero.FullBaseFsPath(base, "/"))
+	if err != nil {
+		return "", false
+	}
+
+	target, tail := afero.FullBaseFsPath(base, p), ""
+	real, err := filepath.EvalSymlinks(target)
+	for hops := 0; errors.Is(err, fs.ErrNotExist); {
+		if fi, lerr := os.Lstat(target); lerr == nil && IsSymlink(fi.Mode()) {
+			if hops++; hops > maxSymlinkHops {
+				return "", false
+			}
+			dest, rerr := os.Readlink(target)
+			if rerr != nil {
+				return "", false
+			}
+			if !filepath.IsAbs(dest) {
+				parent, perr := filepath.EvalSymlinks(filepath.Dir(target))
+				if perr != nil {
+					return "", false
+				}
+				dest = filepath.Join(parent, dest)
+			}
+			target = filepath.Clean(dest)
+		} else {
+			parent := filepath.Dir(target)
+			if parent == target {
+				return "", false
+			}
+			target, tail = parent, filepath.Join(filepath.Base(target), tail)
+		}
+		real, err = filepath.EvalSymlinks(target)
+	}
+	if err != nil {
+		return "", false
+	}
+
+	rel, err := filepath.Rel(root, filepath.Join(real, tail))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return path.Join("/", filepath.ToSlash(rel)), true
 }

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -107,10 +106,7 @@ func resourceDeleteHandler(fileCache FileCache) handleFunc {
 			return errToStatus(err), err
 		}
 
-		err = d.store.Share.DeleteWithPathPrefix(file.Path, d.user.ID)
-		if err != nil {
-			log.Printf("WARNING: Error(s) occurred while deleting associated shares with file: %s", err)
-		}
+		revokeShares := trackShares(d, r.URL.Path)
 
 		// delete thumbnails
 		err = delThumbs(r.Context(), fileCache, file)
@@ -121,6 +117,7 @@ func resourceDeleteHandler(fileCache FileCache) handleFunc {
 		err = d.RunHook(func() error {
 			return d.user.Fs.RemoveAll(r.URL.Path)
 		}, "delete", r.URL.Path, "", d.user)
+		revokeShares()
 
 		if err != nil {
 			return errToStatus(err), err
@@ -162,14 +159,21 @@ func resourcePostHandler(fileCache FileCache) handleFunc {
 				return http.StatusForbidden, nil
 			}
 
+			// Only a regular file can be overwritten with an upload.
+			if !file.IsRegular() {
+				return http.StatusBadRequest, fmt.Errorf("cannot upload over %s: not a regular file", r.URL.Path)
+			}
+
 			err = delThumbs(r.Context(), fileCache, file)
 			if err != nil {
 				return errToStatus(err), err
 			}
 		}
 
+		written := false
 		err = d.RunHook(func() error {
-			info, writeErr := writeFile(d.user.Fs, r.URL.Path, r.Body, d.settings.FileMode, d.settings.DirMode)
+			info, opened, writeErr := writeFile(d.user.Fs, r.URL.Path, r.Body, d.settings.FileMode, d.settings.DirMode)
+			written = opened
 			if writeErr != nil {
 				return writeErr
 			}
@@ -179,8 +183,11 @@ func resourcePostHandler(fileCache FileCache) handleFunc {
 			return nil
 		}, "upload", r.URL.Path, "", d.user)
 
-		if err != nil {
-			_ = d.user.Fs.RemoveAll(r.URL.Path)
+		// Clean up only the file this request wrote. The removal must never be
+		// recursive, nor touch something the upload did not get to open: neither
+		// requires the delete permission (GHSA-c4fr-5f24-4wrj).
+		if err != nil && written {
+			_ = d.user.Fs.Remove(r.URL.Path)
 		}
 
 		return errToStatus(err), err
@@ -197,16 +204,19 @@ var resourcePutHandler = withUser(func(w http.ResponseWriter, r *http.Request, d
 		return http.StatusMethodNotAllowed, nil
 	}
 
-	exists, err := afero.Exists(d.user.Fs, r.URL.Path)
+	existing, err := d.user.Fs.Stat(r.URL.Path)
+	if os.IsNotExist(err) {
+		return http.StatusNotFound, nil
+	}
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
-	if !exists {
-		return http.StatusNotFound, nil
+	if !existing.Mode().IsRegular() {
+		return http.StatusBadRequest, fmt.Errorf("cannot save %s: not a regular file", r.URL.Path)
 	}
 
 	err = d.RunHook(func() error {
-		info, writeErr := writeFile(d.user.Fs, r.URL.Path, r.Body, d.settings.FileMode, d.settings.DirMode)
+		info, _, writeErr := writeFile(d.user.Fs, r.URL.Path, r.Body, d.settings.FileMode, d.settings.DirMode)
 		if writeErr != nil {
 			return writeErr
 		}
@@ -267,9 +277,15 @@ func resourcePatchHandler(fileCache FileCache) handleFunc {
 			return errToStatus(err), err
 		}
 
+		revokeShares := func() {}
+		if action == "rename" {
+			revokeShares = trackShares(d, src)
+		}
+
 		err = d.RunHook(func() error {
 			return patchAction(r.Context(), action, src, dst, d, fileCache)
 		}, action, src, dst, d.user)
+		revokeShares()
 
 		return errToStatus(err), err
 	})
@@ -285,22 +301,29 @@ func checkDescendants(d *data, src, dst string) error {
 		return nil
 	}
 
-	return afero.Walk(d.user.Fs, src, func(fPath string, _ os.FileInfo, err error) error {
+	// afero.Walk does not descend into a root that is itself a symlink, while
+	// copying one does copy the tree behind it. Walk that tree instead.
+	root := src
+	if resolved, ok := files.ResolvePath(d.user.Fs, src); ok {
+		root = resolved
+	}
+
+	return afero.Walk(d.user.Fs, root, func(fPath string, _ os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
 
-		if !d.CheckRules(fPath) {
+		rel, err := filepath.Rel(root, fPath)
+		if err != nil {
+			return err
+		}
+
+		if !d.CheckRules(filepath.Join(src, rel)) {
 			return fberrors.ErrPermissionDenied
 		}
 
 		if dst == "" {
 			return nil
-		}
-
-		rel, err := filepath.Rel(src, fPath)
-		if err != nil {
-			return err
 		}
 
 		if !d.CheckRules(filepath.Join(dst, rel)) {
@@ -343,37 +366,39 @@ func addVersionSuffix(source string, afs afero.Fs) string {
 	return source
 }
 
-func writeFile(afs afero.Fs, dst string, in io.Reader, fileMode, dirMode fs.FileMode) (os.FileInfo, error) {
+// writeFile writes in to dst. opened reports whether dst was opened, and so
+// created or truncated, even if the write failed afterwards.
+func writeFile(afs afero.Fs, dst string, in io.Reader, fileMode, dirMode fs.FileMode) (info os.FileInfo, opened bool, err error) {
 	dir, _ := path.Split(dst)
-	err := afs.MkdirAll(dir, dirMode)
+	err = afs.MkdirAll(dir, dirMode)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	file, err := afs.OpenFile(dst, os.O_RDWR|os.O_CREATE|os.O_TRUNC, fileMode)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer file.Close()
 
 	_, err = io.Copy(file, in)
 	if err != nil {
-		return nil, err
+		return nil, true, err
 	}
 
 	// Sync the file to ensure all data is written to storage.
 	// to prevent file corruption.
 	if err := file.Sync(); err != nil {
-		return nil, err
+		return nil, true, err
 	}
 
 	// Gets the info about the file.
-	info, err := file.Stat()
+	info, err = file.Stat()
 	if err != nil {
-		return nil, err
+		return nil, true, err
 	}
 
-	return info, nil
+	return info, true, nil
 }
 
 func delThumbs(ctx context.Context, fileCache FileCache, file *files.FileInfo) error {

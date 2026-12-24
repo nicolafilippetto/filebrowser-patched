@@ -12,6 +12,10 @@ import (
 	"github.com/filebrowser/filebrowser/v2/files"
 )
 
+// maxSubtitleSize bounds the subtitles that are converted, as that requires
+// holding them in memory. Real ones rarely go over a few hundred kilobytes.
+const maxSubtitleSize = 10 << 20 // 10 MiB
+
 var srtLineBreakTag = regexp.MustCompile(`(?i)<br(?:\s+[^>]*)?\s*/?>`)
 
 var subtitleHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
@@ -44,22 +48,37 @@ func subtitleFileHandler(w http.ResponseWriter, r *http.Request, file *files.Fil
 		return http.StatusBadRequest, nil
 	}
 
+	info, err := file.Fs.Stat(file.Path)
+	if err != nil {
+		return errToStatus(err), err
+	}
+	if !info.Mode().IsRegular() {
+		return http.StatusBadRequest, nil
+	}
+
 	fd, err := file.Fs.Open(file.Path)
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
 	defer fd.Close()
 
+	convert := !strings.HasSuffix(strings.ToLower(file.Name), ".vtt")
+	if convert && info.Size() > maxSubtitleSize {
+		return http.StatusRequestEntityTooLarge, nil
+	}
+	// The file may still be growing: never read past the limit either.
+	limited := io.LimitReader(fd, maxSubtitleSize)
+
 	// load subtitle for conversion to vtt
 	var sub *astisub.Subtitles
 	if strings.HasSuffix(file.Name, ".srt") {
-		content, readErr := io.ReadAll(fd)
+		content, readErr := io.ReadAll(limited)
 		if readErr != nil {
 			return http.StatusInternalServerError, readErr
 		}
 		sub, err = astisub.ReadFromSRT(bytes.NewReader(normalizeSRTLineBreaks(content)))
 	} else if strings.HasSuffix(file.Name, ".ass") || strings.HasSuffix(file.Name, ".ssa") {
-		sub, err = astisub.ReadFromSSA(fd)
+		sub, err = astisub.ReadFromSSA(limited)
 	}
 	if err != nil {
 		return http.StatusInternalServerError, err

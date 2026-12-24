@@ -28,6 +28,23 @@ func NewStorage(back StorageBackend) *Storage {
 	return &Storage{back: back}
 }
 
+// dropExpired deletes the expired links and returns the others.
+func (s *Storage) dropExpired(links []*Link) ([]*Link, error) {
+	now := time.Now().Unix()
+	valid := make([]*Link, 0, len(links))
+	for _, link := range links {
+		if link.Expire == 0 || link.Expire > now {
+			valid = append(valid, link)
+			continue
+		}
+		if err := s.Delete(link.Hash); err != nil {
+			return nil, err
+		}
+	}
+
+	return valid, nil
+}
+
 // All wraps a StorageBackend.All.
 func (s *Storage) All() ([]*Link, error) {
 	links, err := s.back.All()
@@ -36,16 +53,7 @@ func (s *Storage) All() ([]*Link, error) {
 		return nil, err
 	}
 
-	for i, link := range links {
-		if link.Expire != 0 && link.Expire <= time.Now().Unix() {
-			if err := s.Delete(link.Hash); err != nil {
-				return nil, err
-			}
-			links = append(links[:i], links[i+1:]...)
-		}
-	}
-
-	return links, nil
+	return s.dropExpired(links)
 }
 
 // FindByUserID wraps a StorageBackend.FindByUserID.
@@ -56,16 +64,7 @@ func (s *Storage) FindByUserID(id uint) ([]*Link, error) {
 		return nil, err
 	}
 
-	for i, link := range links {
-		if link.Expire != 0 && link.Expire <= time.Now().Unix() {
-			if err := s.Delete(link.Hash); err != nil {
-				return nil, err
-			}
-			links = append(links[:i], links[i+1:]...)
-		}
-	}
-
-	return links, nil
+	return s.dropExpired(links)
 }
 
 // GetByHash wraps a StorageBackend.GetByHash.
@@ -98,16 +97,7 @@ func (s *Storage) Gets(path string, id uint) ([]*Link, error) {
 		return nil, err
 	}
 
-	for i, link := range links {
-		if link.Expire != 0 && link.Expire <= time.Now().Unix() {
-			if err := s.Delete(link.Hash); err != nil {
-				return nil, err
-			}
-			links = append(links[:i], links[i+1:]...)
-		}
-	}
-
-	return links, nil
+	return s.dropExpired(links)
 }
 
 // Save wraps a StorageBackend.Save

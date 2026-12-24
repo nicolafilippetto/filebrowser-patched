@@ -1,8 +1,14 @@
 package fbhttp
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -41,7 +47,29 @@ type userInfo struct {
 
 type authToken struct {
 	User userInfo `json:"user"`
+	// Session is the login the token descends from. It is kept across renewals,
+	// so that logging out ends all of them.
+	Session string `json:"sid"`
+	// Credential ties the token to the password it was obtained with, so that
+	// changing it ends every session of the user. See credentialFingerprint.
+	Credential string `json:"cred"`
 	jwt.RegisteredClaims
+}
+
+// credentialFingerprint identifies the current password of the user without
+// revealing its hash, as anyone can read the contents of a token.
+func credentialFingerprint(key []byte, user *users.User) string {
+	mac := hmac.New(sha256.New, key)
+	fmt.Fprintf(mac, "credential:%d:%s", user.ID, user.Password)
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16])
+}
+
+func newSessionID() (string, error) {
+	id := make([]byte, 16)
+	if _, err := rand.Read(id); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(id), nil
 }
 
 type extractor []string
@@ -134,9 +162,23 @@ func withUser(fn handleFunc) handleFunc {
 		}
 
 		d.user, err = d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, tk.User.ID)
+		if errors.Is(err, fberrors.ErrNotExist) {
+			return http.StatusUnauthorized, nil
+		}
 		if err != nil {
 			return http.StatusInternalServerError, err
 		}
+
+		// A token is good for as long as its session was not ended and the user
+		// keeps the password. The ones issued by versions that did not track
+		// either are refused: whoever holds them only has to log in again.
+		fingerprint := credentialFingerprint(d.settings.Key, d.user)
+		if tk.Session == "" || d.store.Sessions.IsRevoked(tk.Session) ||
+			subtle.ConstantTimeCompare([]byte(tk.Credential), []byte(fingerprint)) != 1 {
+			w.Header().Del("X-Renew-Token")
+			return http.StatusUnauthorized, nil
+		}
+		d.session = tk.Session
 
 		canonicalizeRequestPath(r)
 		return fn(w, r, d)
@@ -169,6 +211,12 @@ func loginHandler(tokenExpireTime time.Duration) handleFunc {
 		case errors.Is(err, os.ErrPermission):
 			return http.StatusForbidden, nil
 		case err != nil:
+			return http.StatusInternalServerError, err
+		}
+
+		// Every login starts a session of its own.
+		d.session, err = newSessionID()
+		if err != nil {
 			return http.StatusInternalServerError, err
 		}
 
@@ -249,7 +297,33 @@ func renewHandler(tokenExpireTime time.Duration) handleFunc {
 	})
 }
 
+// logoutHandler ends the session of the request, along with every token that was
+// issued by renewing it.
+func logoutHandler(tokenExpireTime time.Duration) handleFunc {
+	return withUser(func(_ http.ResponseWriter, _ *http.Request, d *data) (int, error) {
+		// The token may have been renewed until now, so remember the session for
+		// as long as one issued at this moment would last.
+		if err := d.store.Sessions.Revoke(d.session, time.Now().Add(tokenExpireTime+time.Minute)); err != nil {
+			return http.StatusInternalServerError, err
+		}
+		return http.StatusNoContent, nil
+	})
+}
+
 func printToken(w http.ResponseWriter, _ *http.Request, d *data, user *users.User, tokenExpirationTime time.Duration) (int, error) {
+	signed, err := signedToken(d, user, tokenExpirationTime)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+
+	w.Header().Set("Content-Type", "text/plain")
+	if _, err := w.Write([]byte(signed)); err != nil {
+		return http.StatusInternalServerError, err
+	}
+	return 0, nil
+}
+
+func signedToken(d *data, user *users.User, tokenExpirationTime time.Duration) (string, error) {
 	claims := &authToken{
 		User: userInfo{
 			ID:                    user.ID,
@@ -265,6 +339,8 @@ func printToken(w http.ResponseWriter, _ *http.Request, d *data, user *users.Use
 			Username:              user.Username,
 			AceEditorTheme:        user.AceEditorTheme,
 		},
+		Session:    d.session,
+		Credential: credentialFingerprint(d.settings.Key, user),
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(tokenExpirationTime)),
@@ -273,14 +349,5 @@ func printToken(w http.ResponseWriter, _ *http.Request, d *data, user *users.Use
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	signed, err := token.SignedString(d.settings.Key)
-	if err != nil {
-		return http.StatusInternalServerError, err
-	}
-
-	w.Header().Set("Content-Type", "text/plain")
-	if _, err := w.Write([]byte(signed)); err != nil {
-		return http.StatusInternalServerError, err
-	}
-	return 0, nil
+	return token.SignedString(d.settings.Key)
 }

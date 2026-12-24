@@ -1,6 +1,7 @@
 package fbhttp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/filebrowser/filebrowser/v2/files"
@@ -56,11 +58,82 @@ func keepUploadActive(cache UploadCache, filePath string) func() {
 	}
 }
 
+// uploadLockTimeout is how long a request waits for another one that is writing
+// to the same file. It only has to outlast the end of a chunk whose client is
+// already retrying.
+const uploadLockTimeout = 10 * time.Second
+
+// uploadLocks serializes the requests that write to the same upload. Checking
+// the offset and appending to the file must be a single step, otherwise several
+// chunks sent at once for the same offset are all accepted and the file grows
+// past its declared length (GHSA-4r8p-gqj2-mwgm).
+//
+// It is local to the process, even when the uploads are tracked in Redis.
+type uploadLocks struct {
+	mu    sync.Mutex
+	locks map[string]*uploadLock
+}
+
+type uploadLock struct {
+	held chan struct{}
+	refs int
+}
+
+var activeUploads = &uploadLocks{locks: map[string]*uploadLock{}}
+
+// acquire locks filePath and returns the function that unlocks it, or false if
+// the lock could not be obtained in time.
+func (l *uploadLocks) acquire(ctx context.Context, filePath string) (func(), bool) {
+	l.mu.Lock()
+	lock, ok := l.locks[filePath]
+	if !ok {
+		lock = &uploadLock{held: make(chan struct{}, 1)}
+		l.locks[filePath] = lock
+	}
+	lock.refs++
+	l.mu.Unlock()
+
+	unref := func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if lock.refs--; lock.refs == 0 {
+			delete(l.locks, filePath)
+		}
+	}
+
+	timeout := time.NewTimer(uploadLockTimeout)
+	defer timeout.Stop()
+
+	select {
+	case lock.held <- struct{}{}:
+		return func() {
+			<-lock.held
+			unref()
+		}, true
+	case <-timeout.C:
+	case <-ctx.Done():
+	}
+
+	unref()
+	return nil, false
+}
+
+// lockUpload locks the file the request is about.
+func lockUpload(r *http.Request, d *data) (func(), bool) {
+	return activeUploads.acquire(r.Context(), filepath.Clean(d.user.FullPath(r.URL.Path)))
+}
+
 func tusPostHandler(cache UploadCache) handleFunc {
 	return withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 		if !d.user.Perm.Create || !d.Check(r.URL.Path) {
 			return http.StatusForbidden, nil
 		}
+
+		unlock, ok := lockUpload(r, d)
+		if !ok {
+			return http.StatusLocked, nil
+		}
+		defer unlock()
 
 		file, err := files.NewFileInfo(&files.FileOptions{
 			Fs:         d.user.Fs,
@@ -98,6 +171,11 @@ func tusPostHandler(cache UploadCache) handleFunc {
 			// Permission for overwriting the file
 			if !d.user.Perm.Modify {
 				return http.StatusForbidden, nil
+			}
+
+			// Only a regular file can be overwritten with an upload.
+			if !file.IsRegular() {
+				return http.StatusBadRequest, fmt.Errorf("cannot upload over %s: not a regular file", r.URL.Path)
 			}
 
 			fileFlags |= os.O_TRUNC
@@ -201,6 +279,12 @@ func tusPatchUpload(w http.ResponseWriter, r *http.Request, d *data, cache Uploa
 	if err != nil {
 		return http.StatusBadRequest, fmt.Errorf("invalid upload offset")
 	}
+
+	unlock, ok := lockUpload(r, d)
+	if !ok {
+		return http.StatusLocked, nil
+	}
+	defer unlock()
 
 	file, err := files.NewFileInfo(&files.FileOptions{
 		Fs:         d.user.Fs,
@@ -316,7 +400,9 @@ func tusDeleteHandler(cache UploadCache) handleFunc {
 			return http.StatusNotFound, err
 		}
 
+		revokeShares := trackShares(d, r.URL.Path)
 		err = d.user.Fs.RemoveAll(r.URL.Path)
+		revokeShares()
 		if err != nil {
 			return errToStatus(err), err
 		}

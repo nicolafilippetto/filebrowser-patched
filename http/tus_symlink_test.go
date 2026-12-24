@@ -64,7 +64,9 @@ func TestTusHandlersRejectSymlinkScopeEscape(t *testing.T) {
 
 	// Forge a valid auth token for user ID 1.
 	claims := &authToken{
-		User: userInfo{ID: 1, Username: "u", Perm: users.Permissions{Create: true, Modify: true}},
+		User:       userInfo{ID: 1, Username: "u", Perm: users.Permissions{Create: true, Modify: true}},
+		Session:    "test-session",
+		Credential: credentialFingerprint(key, &users.User{ID: 1, Password: "pw"}),
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(time.Now().Add(-time.Minute)),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),

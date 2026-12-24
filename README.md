@@ -1,36 +1,52 @@
-> [!WARNING]
-> 
-> **File Browser is archived on 2026-09-01**. The last planned release has already shipped. There will be no further releases, bug fixes, or security fixes.   
+# File Browser, security maintenance fork
 
-<p align="center">
-  <img src="./branding/banner.png" width="550"/>
-</p>
+> [!IMPORTANT]
+>
+> This is an **unofficial** fork of [File Browser](https://github.com/filebrowser/filebrowser), which was archived in September 2026. It is not affiliated with or endorsed by its authors.
+>
+> It only receives security and bug fixes: no new features. It is maintained on a best-effort basis, without any guarantee.
 
-File Browser provides a file managing interface within a specified directory and it can be used to upload, delete, preview and edit your files. It is a **create-your-own-cloud**-kind of software where you can just install it on your server, direct it to a path and access your files through a nice web interface.
+File Browser provides a file managing interface within a specified directory and it can be used to upload, delete, preview and edit your files.
 
-**Background:** [Goodbye File Browser, for Real This Time](https://hacdias.com/2026/07/28/filebrowser/), July 2026.
+## Replacing the official image
 
-## Security
+The paths, user, port and database are those of the official `v2.63.23` image, so only the image name has to change:
 
-Published advisories are listed under [security advisories](https://github.com/filebrowser/filebrowser/security/advisories),
-and reporting instructions are in [SECURITY.md](SECURITY.md). Two known issue classes
-remain unaddressed and will not be fixed:
+| Official | This fork |
+| -------- | --------- |
+| `filebrowser/filebrowser:latest` | `ghcr.io/OWNER/REPOSITORY:latest` |
+| `filebrowser/filebrowser:s6` | `ghcr.io/OWNER/REPOSITORY:latest-s6` |
 
-- **Command execution, runner, and hooks.** This feature is plagued with vulnerabilities across many published advisories, and would need a full rewrite to be made safe. It is disabled by default; if you re-enable it with `--disable-exec=false`, treat the ability to run commands as equivalent to shell access on the host. Background: [#5199](https://github.com/filebrowser/filebrowser/issues/5199).
-- **Session and JWT handling.** Sessions are self-contained JWTs rather than server-side identifiers, so they cannot be revoked, which means that logout, password changes, and renewal leave previously issued tokens valid until they expire, and the same refresh token can be redeemed repeatedly. Assume a leaked token is valid until expiry. Background: [#5216](https://github.com/filebrowser/filebrowser/issues/5216).
+Users, permissions, rules and shares are kept, and the official image can still open the database afterwards. Back it up first anyway. Everybody has to log in once after the upgrade.
 
-If you keep running File Browser, treat it as unmaintained software:
+To build it yourself: `docker build -t filebrowser .`, adding `--target s6` for the s6 variant.
 
-- **Do not expose it directly to the internet.** Put it behind a reverse proxy that terminates TLS and performs its own authentication.
-- **Keep the command runner disabled.** It is off by default, so leave it off. See [#5199](https://github.com/filebrowser/filebrowser/issues/5199) and [`docs/command-execution.md`](docs/command-execution.md).
-- **Run it unprivileged, inside a container**, with only the directory you intend to serve mounted into it.
+## What is different
+
+Fixed, on top of `v2.63.23`:
+
+- The eight advisories published after the last upstream release: [GHSA-39cx-23x9-5c8p](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-39cx-23x9-5c8p), [GHSA-448h-jr2h-3vhp](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-448h-jr2h-3vhp), [GHSA-c4fr-5f24-4wrj](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-c4fr-5f24-4wrj), [GHSA-7w29-q235-57m9](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-7w29-q235-57m9), [GHSA-8q5j-8wcr-8v2v](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-8q5j-8wcr-8v2v), [GHSA-r6pg-pg54-rcr5](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-r6pg-pg54-rcr5), [GHSA-m8v4-4w34-rrvf](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-m8v4-4w34-rrvf) and [GHSA-4r8p-gqj2-mwgm](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-4r8p-gqj2-mwgm).
+- Sessions ([#5216](https://github.com/filebrowser/filebrowser/issues/5216)): logging out, changing the password or deleting the user now ends them on the server.
+- Listing shares crashed when several of them had expired.
+- Dependencies with known vulnerabilities.
+
+Which changes this behavior:
+
+- A symbolic link to a path that a rule denies is denied too, and not listed.
+- Deleting, moving or renaming a shared file removes its share. Its link stopped working before as well, but came back to life with the next file of that name.
+- Subtitles over 10 MiB are not converted.
+
+## Known limitations
+
+- **Command execution, runner and hooks** are off by default and must stay so: they are [unsafe by design](https://github.com/filebrowser/filebrowser/issues/5199), and that was not addressed.
+- A renewed token does not invalidate the previous one, which lasts until it expires (2 hours by default) unless the user logs out.
+- Nothing limits login attempts or scans uploads. If it is reachable from the internet, put it behind a reverse proxy with TLS and rate limiting, or a VPN.
+- Run it unprivileged, with only the directory to serve mounted, and keep backups.
 
 ## Documentation
 
-Documentation on how to install, configure, and build this project lives in [`docs`](docs) in this repository.
-
-[CONTRIBUTING.md](CONTRIBUTING.md) documents how to build and develop the project, which remains useful to anyone forking it.
+How to install, configure and build this project is in [`docs`](docs) and [CONTRIBUTING.md](CONTRIBUTING.md). Vulnerabilities can be reported as described in [SECURITY.md](SECURITY.md).
 
 ## License
 
-[Apache License 2.0](LICENSE) © File Browser Contributors
+[Apache License 2.0](LICENSE) © File Browser Contributors. The files changed by this fork are those that differ from upstream commit `833d9088`, as shown by the git history.

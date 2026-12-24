@@ -1,6 +1,7 @@
 package fileutils
 
 import (
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -32,6 +33,15 @@ func MoveFile(afs afero.Fs, src, dst string, fileMode, dirMode fs.FileMode) erro
 // CopyFile copies a file from source to dest and returns
 // an error if any.
 func CopyFile(afs afero.Fs, source, dest string, fileMode, dirMode fs.FileMode) error {
+	// Opening a named pipe or a device may block forever.
+	info, err := afs.Stat(source)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return &fs.PathError{Op: "copy", Path: source, Err: errors.New("not a regular file")}
+	}
+
 	// Open the source file.
 	src, err := afs.Open(source)
 	if err != nil {
@@ -60,10 +70,6 @@ func CopyFile(afs afero.Fs, source, dest string, fileMode, dirMode fs.FileMode) 
 	}
 
 	// Copy the mode
-	info, err := afs.Stat(source)
-	if err != nil {
-		return err
-	}
 	err = afs.Chmod(dest, info.Mode())
 	if err != nil {
 		return err

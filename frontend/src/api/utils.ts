@@ -1,5 +1,5 @@
 import { useAuthStore } from "@/stores/auth";
-import { renew, logout } from "@/utils/auth";
+import { renew, logout, parseToken } from "@/utils/auth";
 import { baseURL } from "@/utils/constants";
 import { encodePath } from "@/utils/url";
 
@@ -42,7 +42,10 @@ export async function fetchURL(
     throw new StatusError("000 No connection", 0);
   }
 
-  if (auth && res.headers.get("X-Renew-Token") === "true") {
+  const newToken = res.headers.get("X-New-Token");
+  if (auth && newToken) {
+    parseToken(newToken);
+  } else if (auth && res.headers.get("X-Renew-Token") === "true") {
     await renew(authStore.jwt);
   }
 

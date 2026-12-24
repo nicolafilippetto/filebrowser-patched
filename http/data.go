@@ -6,8 +6,10 @@ import (
 	gopath "path"
 	"strconv"
 
+	"github.com/spf13/afero"
 	"github.com/tomasen/realip"
 
+	"github.com/filebrowser/filebrowser/v2/files"
 	"github.com/filebrowser/filebrowser/v2/rules"
 	"github.com/filebrowser/filebrowser/v2/runner"
 	"github.com/filebrowser/filebrowser/v2/settings"
@@ -25,12 +27,19 @@ type data struct {
 	user     *users.User
 	raw      interface{}
 
+	// session identifies the login the request token descends from.
+	session string
+
 	// checkerPrefix is prepended to every path before evaluating rules. It is
 	// set when the user's filesystem has been rebased onto a subdirectory (as
 	// done for public shares), so that rules — which are relative to the user's
 	// original scope — are still matched against the real path instead of the
 	// rebased one. Empty for regular requests.
 	checkerPrefix string
+
+	// checkerFs is the user's original filesystem, set along with checkerPrefix.
+	// Nil for regular requests, where it is the one of the user.
+	checkerFs afero.Fs
 }
 
 // Check implements rules.Checker.
@@ -45,9 +54,30 @@ func (d *data) Check(path string) bool {
 // CheckRules reports whether the global and user rules allow path. Unlike
 // Check, it ignores HideDotfiles: hiding dotfiles is a display preference, so
 // it must not stop a user from operating on a tree that contains one.
+//
+// A symlink inside the scope gives a second name to its target, so a path has to
+// be allowed both as it was asked for and as what it resolves to. Otherwise a
+// rule denying the target would not apply to the link (GHSA-7w29-q235-57m9).
 func (d *data) CheckRules(path string) bool {
-	path = d.rulePath(path)
+	if len(d.settings.Rules) == 0 && len(d.user.Rules) == 0 {
+		return true
+	}
 
+	path = d.rulePath(path)
+	if !d.matchRules(path) {
+		return false
+	}
+
+	fs := d.checkerFs
+	if fs == nil {
+		fs = d.user.Fs
+	}
+
+	resolved, ok := files.ResolvePath(fs, path)
+	return !ok || resolved == path || d.matchRules(resolved)
+}
+
+func (d *data) matchRules(path string) bool {
 	allow := true
 	for _, rule := range d.settings.Rules {
 		if rule.Matches(path, d.server.CaseInsensitiveFs) {

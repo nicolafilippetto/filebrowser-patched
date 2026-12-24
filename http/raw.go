@@ -91,11 +91,6 @@ var rawHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) 
 		return errToStatus(err), err
 	}
 
-	if files.IsNamedPipe(file.Mode) {
-		setContentDisposition(w, r, file)
-		return 0, nil
-	}
-
 	if !file.IsDir {
 		return rawFileHandler(w, r, file)
 	}
@@ -111,6 +106,12 @@ func getFiles(d *data, path, commonPath string) ([]archives.FileInfo, error) {
 	info, err := d.user.Fs.Stat(path)
 	if err != nil {
 		return nil, err
+	}
+
+	// Opening a named pipe blocks until something writes to it, and a device may
+	// never end. They have no content to archive (GHSA-8q5j-8wcr-8v2v).
+	if !info.IsDir() && !info.Mode().IsRegular() {
+		return nil, nil
 	}
 
 	var archiveFiles []archives.FileInfo
@@ -217,6 +218,13 @@ func rawDirHandler(w http.ResponseWriter, r *http.Request, d *data, file *files.
 }
 
 func rawFileHandler(w http.ResponseWriter, r *http.Request, file *files.FileInfo) (int, error) {
+	// There is nothing to read from a named pipe or a device, and trying to may
+	// block forever: answer with an empty file.
+	if !file.IsRegular() {
+		setContentDisposition(w, r, file)
+		return 0, nil
+	}
+
 	fd, err := file.Fs.Open(file.Path)
 	if err != nil {
 		return http.StatusInternalServerError, err

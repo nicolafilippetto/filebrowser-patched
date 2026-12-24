@@ -105,7 +105,9 @@ func TestResourceCopyDoesNotDereferenceEscapingSymlink(t *testing.T) {
 func signToken(t *testing.T, perm users.Permissions, key []byte) string {
 	t.Helper()
 	claims := &authToken{
-		User: userInfo{ID: 1, Username: "u", Perm: perm},
+		User:       userInfo{ID: 1, Username: "u", Perm: perm},
+		Session:    "test-session",
+		Credential: credentialFingerprint(key, &users.User{ID: 1, Password: "pw"}),
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(time.Now().Add(-time.Minute)),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),

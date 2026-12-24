@@ -172,6 +172,10 @@ func (i *FileInfo) Checksum(algo string) error {
 		return fberrors.ErrIsDirectory
 	}
 
+	if !i.IsRegular() {
+		return fberrors.ErrInvalidOption
+	}
+
 	if i.Checksums == nil {
 		i.Checksums = map[string]string{}
 	}
@@ -219,8 +223,20 @@ func (i *FileInfo) RealPath() string {
 	return i.Path
 }
 
+// IsRegular reports whether the file, once any symlink is followed, is a
+// regular one. Opening anything else, such as a named pipe or a device, may
+// block forever or never reach an end.
+func (i *FileInfo) IsRegular() bool {
+	if !IsSymlink(i.Mode) {
+		return i.Mode.IsRegular()
+	}
+
+	info, err := i.Fs.Stat(i.Path)
+	return err == nil && info.Mode().IsRegular()
+}
+
 func (i *FileInfo) detectType(modify, saveContent, readHeader bool, calcImgRes bool) error {
-	if IsNamedPipe(i.Mode) {
+	if !i.IsRegular() {
 		i.Type = "blob"
 		return nil
 	}
@@ -443,7 +459,7 @@ func (i *FileInfo) readListing(checker rules.Checker, readHeader bool, calcImgRe
 			currentDir: dir,
 		}
 
-		if !file.IsDir && strings.HasPrefix(mime.TypeByExtension(file.Extension), "image/") && calcImgRes {
+		if !file.IsDir && file.IsRegular() && strings.HasPrefix(mime.TypeByExtension(file.Extension), "image/") && calcImgRes {
 			resolution, err := calculateImageResolution(file.Fs, file.Path)
 			if err != nil {
 				log.Printf("Error calculating resolution for image %s: %v", file.Path, err)
