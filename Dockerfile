@@ -19,7 +19,7 @@ ARG TARGETOS TARGETARCH
 ARG VERSION=dev
 ARG REVISION=unknown
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
-    -ldflags="-s -w -X github.com/filebrowser/filebrowser/v2/version.Version=$VERSION -X github.com/filebrowser/filebrowser/v2/version.CommitSHA=$REVISION" \
+    -ldflags="-s -w -X github.com/filebrowser/filebrowser/v2/version.Version=${VERSION#v} -X github.com/filebrowser/filebrowser/v2/version.CommitSHA=$REVISION" \
     -o /filebrowser .
 
 FROM ghcr.io/linuxserver/baseimage-alpine:3.25 AS s6
