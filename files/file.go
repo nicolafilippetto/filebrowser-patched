@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"hash"
-	"image"
 	"io"
 	"io/fs"
 	"log"
@@ -23,6 +22,7 @@ import (
 	"time"
 
 	fberrors "github.com/filebrowser/filebrowser/v2/errors"
+	"github.com/filebrowser/filebrowser/v2/img"
 	"github.com/filebrowser/filebrowser/v2/rules"
 	"github.com/spf13/afero"
 )
@@ -313,7 +313,7 @@ func calculateImageResolution(fSys afero.Fs, filePath string) (*ImageResolution,
 		}
 	}()
 
-	config, _, err := image.DecodeConfig(file)
+	config, _, _, err := img.DecodeConfig(file)
 	if err != nil {
 		return nil, err
 	}

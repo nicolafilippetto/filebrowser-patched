@@ -12,6 +12,7 @@ import (
 	"github.com/disintegration/imaging"
 	"github.com/dsoprea/go-exif/v3"
 	"github.com/marusama/semaphore/v2"
+	"golang.org/x/image/tiff"
 
 	exifcommon "github.com/dsoprea/go-exif/v3/common"
 )
@@ -28,14 +29,20 @@ const (
 	MaxImageHeight = 10000
 )
 
+// largeImagePixels is the size from which images are decoded one at a time, as
+// each may take over 1 GB of memory.
+const largeImagePixels = 25_000_000
+
 // Service
 type Service struct {
-	sem semaphore.Semaphore
+	sem   semaphore.Semaphore
+	large semaphore.Semaphore
 }
 
 func New(workers int) *Service {
 	return &Service{
-		sem: semaphore.New(workers),
+		sem:   semaphore.New(workers),
+		large: semaphore.New(1),
 	}
 }
 
@@ -148,11 +155,30 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 	if err := s.sem.Acquire(ctx, 1); err != nil {
 		return err
 	}
-	defer s.sem.Release(1)
+	acquired := true
+	defer func() {
+		if acquired {
+			s.sem.Release(1)
+		}
+	}()
 
-	format, wrappedReader, err := s.detectFormat(in)
+	format, imgConfig, wrappedReader, err := s.detectFormat(in)
 	if err != nil {
 		return err
+	}
+
+	if imgConfig.Width*imgConfig.Height > largeImagePixels {
+		// Wait without keeping a worker from the smaller ones.
+		s.sem.Release(1)
+		acquired = false
+		if err := s.large.Acquire(ctx, 1); err != nil {
+			return err
+		}
+		defer s.large.Release(1)
+		if err := s.sem.Acquire(ctx, 1); err != nil {
+			return err
+		}
+		acquired = true
 	}
 
 	config := resizeConfig{
@@ -175,7 +201,7 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 		}
 	}
 
-	img, err := imaging.Decode(wrappedReader, imaging.AutoOrientation(true))
+	img, err := decode(wrappedReader, format)
 	if err != nil {
 		return err
 	}
@@ -192,27 +218,73 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 	return imaging.Encode(out, img, config.format.toImaging())
 }
 
-func (s *Service) detectFormat(in io.Reader) (Format, io.Reader, error) {
-	buf := &bytes.Buffer{}
-	r := io.TeeReader(in, buf)
+// seekableFile is what the files of the filesystem are.
+type seekableFile interface {
+	io.ReadSeeker
+	io.ReaderAt
+}
 
-	imgConfig, imgFormat, err := image.DecodeConfig(r)
+// isTIFF reports whether f is a TIFF image. Those have to be handed to their
+// decoder directly: the one of the image package hides that f can be read at any
+// position, and then everything up to the requested one is loaded in memory. As
+// the header can point anywhere, that may be the whole file.
+func isTIFF(f io.ReaderAt) bool {
+	var magic [4]byte
+	if _, err := f.ReadAt(magic[:], 0); err != nil {
+		return false
+	}
+	return string(magic[:]) == "II\x2A\x00" || string(magic[:]) == "MM\x00\x2A"
+}
+
+// DecodeConfig returns the format and size of an image, and a reader to decode
+// it from the start. Unlike the function of the image package, it does not keep
+// in memory what it went through when the input is a file.
+func DecodeConfig(in io.Reader) (image.Config, string, io.Reader, error) {
+	f, ok := in.(seekableFile)
+	if !ok {
+		buf := &bytes.Buffer{}
+		config, format, err := image.DecodeConfig(io.TeeReader(in, buf))
+		return config, format, io.MultiReader(buf, in), err
+	}
+
+	if isTIFF(f) {
+		config, err := tiff.DecodeConfig(f)
+		return config, "tiff", f, err
+	}
+
+	config, format, err := image.DecodeConfig(f)
 	if err != nil {
-		return 0, nil, fmt.Errorf("%s: %w", err.Error(), ErrUnsupportedFormat)
+		return config, format, f, err
+	}
+	_, err = f.Seek(0, io.SeekStart)
+	return config, format, f, err
+}
+
+func decode(in io.Reader, format Format) (image.Image, error) {
+	if f, ok := in.(seekableFile); ok && format == FormatTiff {
+		return tiff.Decode(f)
+	}
+	return imaging.Decode(in, imaging.AutoOrientation(true))
+}
+
+func (s *Service) detectFormat(in io.Reader) (Format, image.Config, io.Reader, error) {
+	imgConfig, imgFormat, r, err := DecodeConfig(in)
+	if err != nil {
+		return 0, imgConfig, nil, fmt.Errorf("%s: %w", err.Error(), ErrUnsupportedFormat)
 	}
 
 	// Check if image dimensions exceed maximum allowed size
 	if imgConfig.Width > MaxImageWidth || imgConfig.Height > MaxImageHeight {
-		return 0, nil, fmt.Errorf("image dimensions %dx%d exceed maximum %dx%d: %w",
+		return 0, imgConfig, nil, fmt.Errorf("image dimensions %dx%d exceed maximum %dx%d: %w",
 			imgConfig.Width, imgConfig.Height, MaxImageWidth, MaxImageHeight, ErrImageTooLarge)
 	}
 
 	format, err := ParseFormat(imgFormat)
 	if err != nil {
-		return 0, nil, ErrUnsupportedFormat
+		return 0, imgConfig, nil, ErrUnsupportedFormat
 	}
 
-	return format, io.MultiReader(buf, in), nil
+	return format, imgConfig, r, nil
 }
 
 func getEmbeddedThumbnail(in io.Reader) ([]byte, io.Reader, error) {
