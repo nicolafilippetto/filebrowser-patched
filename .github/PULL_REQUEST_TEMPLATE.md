@@ -10,5 +10,5 @@
 
 Before submitting your PR, please indicate which issues are either fixed or closed by this PR. See [GitHub Help: Closing issues using keywords](https://help.github.com/articles/closing-issues-via-commit-messages/).
 
-- [ ] I am making a PR against the `master` branch.
+- [ ] I am making a PR against the `main` branch.
 - [ ] I am sure File Browser can be successfully built. See [CONTRIBUTING.md](../CONTRIBUTING.md).

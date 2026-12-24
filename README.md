@@ -14,8 +14,8 @@ The paths, user, port and database are those of the official `v2.63.23` image, s
 
 | Official | This fork |
 | -------- | --------- |
-| `filebrowser/filebrowser:latest` | `ghcr.io/OWNER/REPOSITORY:latest` |
-| `filebrowser/filebrowser:s6` | `ghcr.io/OWNER/REPOSITORY:latest-s6` |
+| `filebrowser/filebrowser:latest` | `ghcr.io/nicolafilippetto/filebrowser-patched:latest` |
+| `filebrowser/filebrowser:s6` | `ghcr.io/nicolafilippetto/filebrowser-patched:latest-s6` |
 
 Users, permissions, rules and shares are kept, and the official image can still open the database afterwards. Back it up first anyway. Everybody has to log in once after the upgrade.
 
