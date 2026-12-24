@@ -32,7 +32,7 @@ Fixed, on top of `v2.63.23`:
 - Listing shares crashed when several of them had expired.
 - The preview of a crafted image, or even of a large TIFF, could use up all the memory of the server and stop it.
 - Nothing limited the attempts at guessing a password. See [below](#login-attempts).
-- The address in the log could be made up by the client.
+- Anyone could make up the address in the log, or add lines to it, and so have `fail2ban` block somebody else. If you use it, update its [filter](docs/deployment.md#fail2ban) as well.
 - Dependencies with known vulnerabilities.
 
 Which changes this behavior:
@@ -51,7 +51,7 @@ These failed attempts are allowed every 15 minutes. After that, the answer is `4
 
 Restarting File Browser resets the counters. They apply to users with a password and to password-protected shares, but not to `proxy` authentication.
 
-Behind a reverse proxy, it has to add the address of the client to `X-Forwarded-For`, or everybody shares the same limits. The header is only trusted when the proxy connects from a private address.
+Behind a reverse proxy, it has to send the address of the client in `X-Forwarded-For`, or everybody shares the same limits. The header is only trusted when the proxy connects from a private address. See the [example for nginx](docs/deployment.md#behind-nginx).
 
 ## Known limitations
 
