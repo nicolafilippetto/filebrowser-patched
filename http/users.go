@@ -55,6 +55,21 @@ func getUser(_ http.ResponseWriter, r *http.Request) (*modifyUserRequest, error)
 	return req, nil
 }
 
+// checkCurrentPassword verifies the password that confirms a sensitive change,
+// returning a status other than 0 when it is not accepted. It is limited as the
+// login is, or a stolen session could be used to guess it.
+func checkCurrentPassword(w http.ResponseWriter, r *http.Request, d *data, password string) (int, error) {
+	tried, wait := passwordAttempts.begin(r, "user", d.user.Username)
+	if tried == nil {
+		return tooManyAttempts(w, wait)
+	}
+	if !users.CheckPwd(password, d.user.Password) {
+		return http.StatusBadRequest, fberrors.ErrCurrentPasswordIncorrect
+	}
+	tried.succeeded()
+	return 0, nil
+}
+
 func withSelfOrAdmin(fn handleFunc) handleFunc {
 	return withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 		id, err := getUserID(r)
@@ -105,7 +120,7 @@ var userGetHandler = withSelfOrAdmin(func(w http.ResponseWriter, r *http.Request
 	return renderJSON(w, r, u)
 })
 
-var userDeleteHandler = withSelfOrAdmin(func(_ http.ResponseWriter, r *http.Request, d *data) (int, error) {
+var userDeleteHandler = withSelfOrAdmin(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 	if r.Body == nil {
 		return http.StatusBadRequest, fberrors.ErrEmptyRequest
 	}
@@ -119,8 +134,8 @@ var userDeleteHandler = withSelfOrAdmin(func(_ http.ResponseWriter, r *http.Requ
 	}
 
 	if d.settings.AuthMethod == auth.MethodJSONAuth {
-		if !users.CheckPwd(body.CurrentPassword, d.user.Password) {
-			return http.StatusBadRequest, fberrors.ErrCurrentPasswordIncorrect
+		if status, err := checkCurrentPassword(w, r, d, body.CurrentPassword); status != 0 {
+			return status, err
 		}
 	}
 
@@ -139,8 +154,8 @@ var userPostHandler = withAdmin(func(w http.ResponseWriter, r *http.Request, d *
 	}
 
 	if d.settings.AuthMethod == auth.MethodJSONAuth {
-		if !users.CheckPwd(req.CurrentPassword, d.user.Password) {
-			return http.StatusBadRequest, fberrors.ErrCurrentPasswordIncorrect
+		if status, err := checkCurrentPassword(w, r, d, req.CurrentPassword); status != 0 {
+			return status, err
 		}
 	}
 
@@ -198,8 +213,8 @@ func userPutHandler(tokenExpireTime time.Duration) handleFunc {
 
 			for _, field := range req.Which {
 				if _, ok := sensibleFields[strings.ToLower(field)]; ok {
-					if !users.CheckPwd(req.CurrentPassword, d.user.Password) {
-						return http.StatusBadRequest, fberrors.ErrCurrentPasswordIncorrect
+					if status, err := checkCurrentPassword(w, r, d, req.CurrentPassword); status != 0 {
+						return status, err
 					}
 					break
 				}

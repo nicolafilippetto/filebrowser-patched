@@ -63,6 +63,7 @@
     "abortUpload": "Sei sicuro di voler abortire la procedura?"
   },
   "errors": {
+    "tooManyAttempts": "Troppi tentativi falliti. Riprova tra 15 minuti.",
     "forbidden": "Non hai i permessi per accedere a questo file.",
     "internal": "Qualcosa è andato veramente male.",
     "notFound": "Questo percorso non può essere raggiunto.",

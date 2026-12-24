@@ -1,6 +1,7 @@
 package fbhttp
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -9,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -206,12 +208,29 @@ func loginHandler(tokenExpireTime time.Duration) handleFunc {
 			return http.StatusInternalServerError, err
 		}
 
+		var tried *attempt
+		if d.settings.AuthMethod == fbAuth.MethodJSONAuth || d.settings.AuthMethod == fbAuth.MethodHookAuth {
+			username, err := peekUsername(r)
+			if err != nil {
+				return http.StatusForbidden, nil
+			}
+
+			var wait time.Duration
+			if tried, wait = passwordAttempts.begin(r, "user", username); tried == nil {
+				return tooManyAttempts(w, wait)
+			}
+		}
+
 		user, err := auther.Auth(r, d.store.Users, d.settings, d.server)
 		switch {
 		case errors.Is(err, os.ErrPermission):
 			return http.StatusForbidden, nil
 		case err != nil:
 			return http.StatusInternalServerError, err
+		}
+
+		if tried != nil {
+			tried.succeeded()
 		}
 
 		// Every login starts a session of its own.
@@ -222,6 +241,27 @@ func loginHandler(tokenExpireTime time.Duration) handleFunc {
 
 		return printToken(w, r, d, user, tokenExpireTime)
 	}
+}
+
+// peekUsername returns the username in the body of a login request, which is
+// left as it was for the auther to read.
+func peekUsername(r *http.Request) (string, error) {
+	if r.Body == nil {
+		return "", os.ErrPermission
+	}
+
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return "", err
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+
+	// Decoded in the same way as the authers do, so that both agree on it.
+	var cred struct {
+		Username string `json:"username"`
+	}
+	err = json.NewDecoder(bytes.NewReader(body)).Decode(&cred)
+	return cred.Username, err
 }
 
 type signupBody struct {

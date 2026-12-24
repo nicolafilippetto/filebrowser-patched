@@ -30,6 +30,9 @@ Fixed, on top of `v2.63.23`:
 - The eight advisories published after the last upstream release: [GHSA-39cx-23x9-5c8p](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-39cx-23x9-5c8p), [GHSA-448h-jr2h-3vhp](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-448h-jr2h-3vhp), [GHSA-c4fr-5f24-4wrj](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-c4fr-5f24-4wrj), [GHSA-7w29-q235-57m9](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-7w29-q235-57m9), [GHSA-8q5j-8wcr-8v2v](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-8q5j-8wcr-8v2v), [GHSA-r6pg-pg54-rcr5](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-r6pg-pg54-rcr5), [GHSA-m8v4-4w34-rrvf](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-m8v4-4w34-rrvf) and [GHSA-4r8p-gqj2-mwgm](https://github.com/filebrowser/filebrowser/security/advisories/GHSA-4r8p-gqj2-mwgm).
 - Sessions ([#5216](https://github.com/filebrowser/filebrowser/issues/5216)): logging out, changing the password or deleting the user now ends them on the server.
 - Listing shares crashed when several of them had expired.
+- The preview of a crafted image, or even of a large TIFF, could use up all the memory of the server and stop it.
+- Nothing limited the attempts at guessing a password. See [below](#login-attempts).
+- The address in the log could be made up by the client.
 - Dependencies with known vulnerabilities.
 
 Which changes this behavior:
@@ -38,11 +41,24 @@ Which changes this behavior:
 - Deleting, moving or renaming a shared file removes its share. Its link stopped working before as well, but came back to life with the next file of that name.
 - Subtitles over 10 MiB are not converted.
 
+## Login attempts
+
+These failed attempts are allowed every 15 minutes. After that, the answer is `429 Too Many Requests` even if the password is right:
+
+- 10 from the same address on the same user or share.
+- 100 from the same address, whatever they are for.
+- 100 on the same user or share, whatever the address. Addresses that logged in successfully before are exempt, so that nobody can lock a user out.
+
+Restarting File Browser resets the counters. They apply to users with a password and to password-protected shares, but not to `proxy` authentication.
+
+Behind a reverse proxy, it has to add the address of the client to `X-Forwarded-For`, or everybody shares the same limits. The header is only trusted when the proxy connects from a private address.
+
 ## Known limitations
 
 - **Command execution, runner and hooks** are off by default and must stay so: they are [unsafe by design](https://github.com/filebrowser/filebrowser/issues/5199), and that was not addressed.
 - A renewed token does not invalidate the previous one, which lasts until it expires (2 hours by default) unless the user logs out.
-- Nothing limits login attempts or scans uploads. If it is reachable from the internet, put it behind a reverse proxy with TLS and rate limiting, or a VPN.
+- Uploads are not scanned.
+- If it is reachable from the internet, put it behind a reverse proxy with TLS, or a VPN.
 - Run it unprivileged, with only the directory to serve mounted, and keep backups.
 
 ## Documentation

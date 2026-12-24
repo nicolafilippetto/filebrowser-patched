@@ -65,6 +65,7 @@
     "abortUpload": "Are you sure you wish to abort?"
   },
   "errors": {
+    "tooManyAttempts": "Too many failed attempts. Try again in 15 minutes.",
     "forbidden": "You don't have permissions to access this.",
     "internal": "Something really went wrong.",
     "notFound": "This location can't be reached.",
