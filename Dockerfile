@@ -1,7 +1,7 @@
 # Everything is built from the sources here, so "docker build ." is all it takes.
 # Targets: "s6" (LinuxServer base, PUID/PGID) and "default" (last one, BusyBox).
 
-FROM --platform=$BUILDPLATFORM node:24-alpine AS frontend
+FROM --platform=$BUILDPLATFORM node:26-alpine AS frontend
 WORKDIR /src/frontend
 RUN npm install -g pnpm@10.33.4
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
