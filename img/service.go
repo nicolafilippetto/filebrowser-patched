@@ -8,10 +8,11 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"strings"
 
-	"github.com/disintegration/imaging"
 	"github.com/dsoprea/go-exif/v3"
 	"github.com/marusama/semaphore/v2"
+	"golang.org/x/image/draw"
 	"golang.org/x/image/tiff"
 
 	exifcommon "github.com/dsoprea/go-exif/v3/common"
@@ -58,23 +59,6 @@ bmp
 */
 type Format int
 
-func (x Format) toImaging() imaging.Format {
-	switch x {
-	case FormatJpeg:
-		return imaging.JPEG
-	case FormatPng:
-		return imaging.PNG
-	case FormatGif:
-		return imaging.GIF
-	case FormatTiff:
-		return imaging.TIFF
-	case FormatBmp:
-		return imaging.BMP
-	default:
-		return imaging.JPEG
-	}
-}
-
 /*
 ENUM(
 high
@@ -84,16 +68,14 @@ low
 */
 type Quality int
 
-func (x Quality) resampleFilter() imaging.ResampleFilter {
+func (x Quality) scaler() draw.Scaler {
 	switch x {
 	case QualityHigh:
-		return imaging.Lanczos
-	case QualityMedium:
-		return imaging.Box
+		return draw.CatmullRom
 	case QualityLow:
-		return imaging.NearestNeighbor
+		return draw.NearestNeighbor
 	default:
-		return imaging.Box
+		return draw.BiLinear
 	}
 }
 
@@ -106,20 +88,16 @@ fill
 type ResizeMode int
 
 func (s *Service) FormatFromExtension(ext string) (Format, error) {
-	format, err := imaging.FormatFromExtension(ext)
-	if err != nil {
-		return -1, ErrUnsupportedFormat
-	}
-	switch format {
-	case imaging.JPEG:
+	switch strings.ToLower(strings.TrimPrefix(ext, ".")) {
+	case "jpg", "jpeg":
 		return FormatJpeg, nil
-	case imaging.PNG:
+	case "png":
 		return FormatPng, nil
-	case imaging.GIF:
+	case "gif":
 		return FormatGif, nil
-	case imaging.TIFF:
+	case "tif", "tiff":
 		return FormatTiff, nil
-	case imaging.BMP:
+	case "bmp":
 		return FormatBmp, nil
 	}
 	return -1, ErrUnsupportedFormat
@@ -201,7 +179,7 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 		}
 	}
 
-	img, err := decode(wrappedReader, format)
+	img, orientation, err := decode(wrappedReader, format)
 	if err != nil {
 		return err
 	}
@@ -209,16 +187,20 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 		return err
 	}
 
+	// It is turned after scaling it, when there is much less to move.
+	if orientation >= 5 {
+		width, height = height, width
+	}
 	switch config.resizeMode {
 	case ResizeModeFill:
-		img = imaging.Fill(img, width, height, imaging.Center, config.quality.resampleFilter())
+		img = fill(img, width, height, config.quality.scaler())
 	case ResizeModeFit:
 		fallthrough
 	default:
-		img = imaging.Fit(img, width, height, config.quality.resampleFilter())
+		img = fit(img, width, height, config.quality.scaler())
 	}
 
-	return imaging.Encode(out, img, config.format.toImaging())
+	return encode(out, orient(img, orientation), config.format)
 }
 
 // seekableFile is what the files of the filesystem are.
@@ -263,17 +245,26 @@ func DecodeConfig(in io.Reader) (image.Config, string, io.Reader, error) {
 	return config, format, f, err
 }
 
-func decode(in io.Reader, format Format) (image.Image, error) {
+// decode also returns the EXIF orientation the image has to be shown with.
+func decode(in io.Reader, format Format) (img image.Image, orientation int, err error) {
 	if f, ok := in.(seekableFile); ok && format == FormatTiff {
-		return tiff.Decode(f)
+		img, err = tiff.Decode(f)
+		return img, 1, err
 	}
-	return imaging.Decode(in, imaging.AutoOrientation(true))
+
+	orientation = 1
+	if format == FormatJpeg {
+		head := &bytes.Buffer{}
+		orientation = jpegOrientation(io.TeeReader(in, head))
+		in = io.MultiReader(head, in)
+	}
+	img, _, err = image.Decode(in)
+	return img, orientation, err
 }
 
-// checkPalette refuses an image with colors that are not in its palette. The
-// imaging library would panic in a goroutine of its own, which cannot be
-// recovered and stops the whole program (CVE-2023-36308). The current decoders
-// refuse such images already, so this is here in case one does not.
+// checkPalette refuses an image with colors that are not in its palette, which
+// would panic when scaled. The current decoders refuse such images already, so
+// this is here in case one does not.
 func checkPalette(img image.Image) error {
 	paletted, ok := img.(*image.Paletted)
 	if !ok || len(paletted.Palette) >= 256 {
