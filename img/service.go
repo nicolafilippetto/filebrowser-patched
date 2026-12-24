@@ -205,6 +205,9 @@ func (s *Service) Resize(ctx context.Context, in io.Reader, width, height int, o
 	if err != nil {
 		return err
 	}
+	if err := checkPalette(img); err != nil {
+		return err
+	}
 
 	switch config.resizeMode {
 	case ResizeModeFill:
@@ -265,6 +268,23 @@ func decode(in io.Reader, format Format) (image.Image, error) {
 		return tiff.Decode(f)
 	}
 	return imaging.Decode(in, imaging.AutoOrientation(true))
+}
+
+// checkPalette refuses an image with colors that are not in its palette. The
+// imaging library would panic in a goroutine of its own, which cannot be
+// recovered and stops the whole program (CVE-2023-36308). The current decoders
+// refuse such images already, so this is here in case one does not.
+func checkPalette(img image.Image) error {
+	paletted, ok := img.(*image.Paletted)
+	if !ok || len(paletted.Palette) >= 256 {
+		return nil
+	}
+	for _, index := range paletted.Pix {
+		if int(index) >= len(paletted.Palette) {
+			return fmt.Errorf("color out of the palette: %w", ErrUnsupportedFormat)
+		}
+	}
+	return nil
 }
 
 func (s *Service) detectFormat(in io.Reader) (Format, image.Config, io.Reader, error) {

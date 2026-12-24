@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"image"
+	"image/color"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -45,6 +46,16 @@ func TestDecodeDoesNotLoadWholeFile(t *testing.T) {
 		require.Error(t, err, name)
 		require.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(16<<20), name)
 	}
+}
+
+func TestCheckPalette(t *testing.T) {
+	t.Parallel()
+	img := image.NewPaletted(image.Rect(0, 0, 4, 4), color.Palette{color.Black, color.White})
+	img.Pix[5] = 1
+	require.NoError(t, checkPalette(img))
+	img.Pix[5] = 2
+	require.ErrorIs(t, checkPalette(img), ErrUnsupportedFormat)
+	require.NoError(t, checkPalette(image.NewGray(image.Rect(0, 0, 4, 4))))
 }
 
 func TestResizeTIFFFile(t *testing.T) {
