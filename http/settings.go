@@ -3,6 +3,7 @@ package fbhttp
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/filebrowser/filebrowser/v2/rules"
 	"github.com/filebrowser/filebrowser/v2/settings"
@@ -49,6 +50,7 @@ var settingsPutHandler = withAdmin(func(_ http.ResponseWriter, r *http.Request, 
 		return http.StatusBadRequest, err
 	}
 
+	before := *d.settings
 	d.settings.Signup = req.Signup
 	d.settings.CreateUserDir = req.CreateUserDir
 	d.settings.MinimumPasswordLength = req.MinimumPasswordLength
@@ -61,6 +63,11 @@ var settingsPutHandler = withAdmin(func(_ http.ResponseWriter, r *http.Request, 
 	d.settings.Commands = req.Commands
 	d.settings.HideLoginButton = req.HideLoginButton
 
+	d.event.Detail = strings.Join(changedFields(before, *d.settings), ", ")
+
 	err = d.store.Settings.Save(d.settings)
+	if err == nil && d.event.Detail == "" {
+		d.event.Action = ""
+	}
 	return errToStatus(err), err
 })

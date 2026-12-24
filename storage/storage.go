@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"github.com/filebrowser/filebrowser/v2/audit"
 	"github.com/filebrowser/filebrowser/v2/auth"
 	"github.com/filebrowser/filebrowser/v2/sessions"
 	"github.com/filebrowser/filebrowser/v2/settings"
@@ -16,4 +17,6 @@ type Storage struct {
 	Auth     *auth.Storage
 	Settings *settings.Storage
 	Sessions *sessions.Storage
+	// Audit is nil if the activity is not recorded.
+	Audit *audit.Log
 }

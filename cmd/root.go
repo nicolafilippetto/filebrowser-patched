@@ -92,6 +92,7 @@ func init() {
 	flags.String("cacheDir", "", "file cache directory (disabled if empty)")
 	flags.String("redisCacheUrl", "", "redis cache URL (for multi-instance deployments), e.g. redis://user:pass@host:port")
 	flags.Int("imageProcessors", 4, "image processors count")
+	flags.Int("auditRetentionDays", defaultAuditDays, "days to keep the activity log for (less than 30 is ignored)")
 	addServerFlags(flags)
 }
 
@@ -192,6 +193,9 @@ user created with the credentials from options "username" and "password".`,
 		}
 		logOutput := setupLog(server.Log)
 
+		st.Audit = openAuditLog(v)
+		defer st.Audit.Close()
+
 		root, err := filepath.Abs(server.Root)
 		if err != nil {
 			return err
@@ -275,7 +279,7 @@ user created with the credentials from options "username" and "password".`,
 		defer shutdownRelease()
 
 		if err := srv.Shutdown(shutdownCtx); err != nil {
-			log.Fatalf("HTTP shutdown error: %v", err)
+			return fmt.Errorf("HTTP shutdown error: %w", err)
 		}
 		log.Println("Graceful shutdown complete.")
 

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## 2026.12.2 (2026-12-24)
+
+- Activity log that administrators can search, kept for 180 days or for `FB_AUDIT_RETENTION_DAYS`. See the [README](README.md#activity-log).
+- Replaced the abandoned library that resized the images (CVE-2023-36308).
+- The version is no longer shown with a double "v".
+
 ## 2026.12.1 (2026-12-24)
 
 First release of the maintenance fork, based on upstream 2.63.23. See "What is different" in the [README](README.md).

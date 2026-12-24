@@ -4,7 +4,7 @@
 >
 > This is an **unofficial** fork of [File Browser](https://github.com/filebrowser/filebrowser), which was archived in September 2026. It is not affiliated with or endorsed by its authors.
 >
-> It only receives security and bug fixes: no new features. It is maintained on a best-effort basis, without any guarantee.
+> It only receives security and bug fixes, and what helps to keep it safe, such as the [activity log](#activity-log). It is maintained on a best-effort basis, without any guarantee.
 
 File Browser provides a file managing interface within a specified directory and it can be used to upload, delete, preview and edit your files.
 
@@ -33,7 +33,7 @@ Fixed, on top of `v2.63.23`:
 - The preview of a crafted image, or even of a large TIFF, could use up all the memory of the server and stop it.
 - Nothing limited the attempts at guessing a password. See [below](#login-attempts).
 - Anyone could make up the address in the log, or add lines to it, and so have `fail2ban` block somebody else. If you use it, update its [filter](docs/deployment.md#fail2ban) as well.
-- Dependencies with known vulnerabilities.
+- Dependencies with known vulnerabilities. The abandoned library that resized the images was replaced.
 
 Which changes this behavior:
 
@@ -52,6 +52,26 @@ These failed attempts are allowed every 15 minutes. After that, the answer is `4
 Restarting File Browser resets the counters. They apply to users with a password and to password-protected shares, but not to `proxy` authentication.
 
 Behind a reverse proxy, it has to send the address of the client in `X-Forwarded-For`, or everybody shares the same limits. The header is only trusted when the proxy connects from a private address. See the [example for nginx](docs/deployment.md#behind-nginx).
+
+## Activity log
+
+Administrators can see and search who did what in *Settings → Activity Log*: logins, also the failed ones, uploads, downloads, files opened, changed, moved or deleted, shares and their visitors, and changes to the users and the settings. Each event has its time, user, address and result.
+
+Events are kept for 180 days. To change it, set the number of days in `FB_AUDIT_RETENTION_DAYS`. Anything less than 30 is ignored, and the default is used instead:
+
+```yaml
+environment:
+  - FB_AUDIT_RETENTION_DAYS=365
+```
+
+They are in a file of their own next to the database: `filebrowser.audit.db` for `filebrowser.db`. Good to know:
+
+- Only what goes through File Browser is there, and not what scripts or other programs do on the same files.
+- Nobody can change it or delete it from the interface, but whoever has access to the files of the server can.
+- Opening the same file again within 5 minutes is recorded once, as playing a video or resuming a download makes many requests. Browsing directories and their thumbnails is not recorded.
+- The name typed in a failed login is not kept if there is no such user, as people type their password there by mistake.
+- It has the names and addresses of people, so check which rules on privacy apply to you.
+- If it cannot be opened, File Browser works without it. Both the page and the console say so.
 
 ## Known limitations
 

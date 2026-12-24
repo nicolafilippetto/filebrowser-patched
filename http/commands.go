@@ -12,6 +12,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/filebrowser/filebrowser/v2/audit"
 	"github.com/filebrowser/filebrowser/v2/runner"
 )
 
@@ -60,6 +61,7 @@ var commandsHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *d
 	for {
 		_, msg, err := conn.ReadMessage()
 		if err != nil {
+			d.event.Action = ""
 			wsErr(conn, r, http.StatusInternalServerError, err)
 			return 0, nil
 		}
@@ -70,6 +72,8 @@ var commandsHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *d
 		}
 	}
 
+	d.event.Detail = raw
+
 	command, name, err := runner.ParseCommand(d.settings, raw)
 	if err != nil {
 		if err := conn.WriteMessage(websocket.TextMessage, []byte(err.Error())); err != nil {
@@ -79,6 +83,7 @@ var commandsHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *d
 	}
 
 	if !slices.Contains(d.user.Commands, name) {
+		d.event.Result = audit.Denied
 		if err := conn.WriteMessage(websocket.TextMessage, cmdNotAllowed); err != nil {
 			wsErr(conn, r, http.StatusInternalServerError, err)
 		}
@@ -86,6 +91,7 @@ var commandsHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *d
 		return 0, nil
 	}
 
+	d.record(r, 0, nil)
 	cmd := exec.Command(command[0], command[1:]...)
 	cmd.Dir = d.user.FullPath(r.URL.Path)
 

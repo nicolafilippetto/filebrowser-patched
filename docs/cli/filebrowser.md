@@ -51,6 +51,7 @@ filebrowser [flags]
 
 ```
   -a, --address string                 address to listen on (default "127.0.0.1")
+      --auditRetentionDays int         days to keep the activity log for (less than 30 is ignored) (default 180)
   -b, --baseURL string                 base url
       --cacheDir string                file cache directory (disabled if empty)
   -t, --cert string                    tls certificate

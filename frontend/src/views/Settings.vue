@@ -30,6 +30,11 @@
               {{ t("settings.userManagement") }}
             </li></router-link
           >
+          <router-link to="/settings/activity" v-if="user?.perm.admin"
+            ><li :class="{ active: $route.path === '/settings/activity' }">
+              {{ t("settings.activityLog") }}
+            </li></router-link
+          >
         </ul>
       </div>
     </div>

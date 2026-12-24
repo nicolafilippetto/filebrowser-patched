@@ -9,6 +9,7 @@ import User from "@/views/settings/User.vue";
 import Settings from "@/views/Settings.vue";
 import GlobalSettings from "@/views/settings/Global.vue";
 import ProfileSettings from "@/views/settings/Profile.vue";
+import Audit from "@/views/settings/Audit.vue";
 import Shares from "@/views/settings/Shares.vue";
 import Errors from "@/views/Errors.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -27,6 +28,7 @@ const titles = {
   GlobalSettings: "settings.globalSettings",
   Users: "settings.users",
   User: "settings.user",
+  Audit: "settings.activityLog",
   Forbidden: "errors.forbidden",
   NotFound: "errors.notFound",
   InternalServerError: "errors.internal",
@@ -100,6 +102,14 @@ const routes = [
             path: "users",
             name: "Users",
             component: Users,
+            meta: {
+              requiresAdmin: true,
+            },
+          },
+          {
+            path: "activity",
+            name: "Audit",
+            component: Audit,
             meta: {
               requiresAdmin: true,
             },

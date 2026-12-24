@@ -22,8 +22,16 @@ var withHashFile = func(fn handleFunc) handleFunc {
 			return errToStatus(err), err
 		}
 
+		d.event.Share = link.Hash
+
 		status, err := authenticateShareRequest(w, r, link)
 		if status != 0 || err != nil {
+			d.event.Path = d.sharePath(link)
+			d.event.Detail = detailWrongPassword
+			// The first request is always without, to know that it is needed.
+			if r.Header.Get("X-SHARE-PASSWORD") == "" {
+				d.event.Action = ""
+			}
 			return status, err
 		}
 
@@ -37,6 +45,7 @@ var withHashFile = func(fn handleFunc) handleFunc {
 		}
 
 		d.user = user
+		d.event.Path = d.serverPath(link.Path)
 
 		file, err := files.NewFileInfo(&files.FileOptions{
 			Fs:         d.user.Fs,
@@ -62,6 +71,7 @@ var withHashFile = func(fn handleFunc) handleFunc {
 
 		if file.IsDir {
 			filePath = ifPath
+			d.event.Path = d.serverPath(path.Join(slashClean(link.Path), ifPath))
 		}
 
 		// set fs root to the shared file/folder. Unless external symlinks are
@@ -132,6 +142,7 @@ var publicShareHandler = withHashFile(func(w http.ResponseWriter, r *http.Reques
 var publicDlHandler = withHashFile(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
 	file := d.raw.(*files.FileInfo)
 	if !file.IsDir {
+		d.record(r, 0, nil)
 		return rawFileHandler(w, r, file)
 	}
 

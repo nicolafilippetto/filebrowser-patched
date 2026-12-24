@@ -36,10 +36,16 @@ type FileCache interface {
 
 func previewHandler(imgSvc ImgService, fileCache FileCache, enableThumbnails, resizePreview bool) handleFunc {
 	return withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+		vars := mux.Vars(r)
+		d.event.Path = d.serverPath(vars["path"])
+		// Opening a directory asks for the thumbnails of everything in it.
+		if vars["size"] == PreviewSizeThumb.String() {
+			d.event.Action = ""
+		}
+
 		if !d.user.Perm.Download {
 			return http.StatusAccepted, nil
 		}
-		vars := mux.Vars(r)
 
 		previewSize, err := ParsePreviewSize(vars["size"])
 		if err != nil {

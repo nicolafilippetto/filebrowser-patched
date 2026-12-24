@@ -149,6 +149,8 @@ var shareDeleteHandler = withPermShare(func(_ http.ResponseWriter, r *http.Reque
 		return errToStatus(err), err
 	}
 
+	d.event.Share, d.event.Path = link.Hash, d.sharePath(link)
+
 	if link.UserID != d.user.ID && !d.user.Perm.Admin {
 		return http.StatusForbidden, nil
 	}
@@ -236,6 +238,8 @@ var sharePostHandler = withPermShare(func(w http.ResponseWriter, r *http.Request
 		return http.StatusInternalServerError, err
 	}
 
+	d.event.Share = s.Hash
+	d.event.Detail = shareDetail(s)
 	return renderJSON(w, r, toShareResponse(s))
 })
 

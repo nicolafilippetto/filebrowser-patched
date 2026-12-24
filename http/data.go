@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/afero"
 
+	"github.com/filebrowser/filebrowser/v2/audit"
 	"github.com/filebrowser/filebrowser/v2/files"
 	"github.com/filebrowser/filebrowser/v2/rules"
 	"github.com/filebrowser/filebrowser/v2/runner"
@@ -39,6 +40,9 @@ type data struct {
 	// checkerFs is the user's original filesystem, set along with checkerPrefix.
 	// Nil for regular requests, where it is the one of the user.
 	checkerFs afero.Fs
+
+	// event is what the request does, to be recorded once it is done.
+	event audit.Event
 }
 
 // Check implements rules.Checker.
@@ -125,12 +129,14 @@ func handle(fn handleFunc, prefix string, store *storage.Storage, server *settin
 			return
 		}
 
-		status, err := fn(w, r, &data{
+		d := &data{
 			Runner:   &runner.Runner{Enabled: server.EnableExec, Settings: settings},
 			store:    store,
 			settings: settings,
 			server:   server,
-		})
+		}
+		status, err := fn(w, r, d)
+		d.record(r, status, err)
 
 		if status >= 400 || err != nil {
 			clientIP := clientAddress(r).Unmap()

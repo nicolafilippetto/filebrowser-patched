@@ -179,6 +179,7 @@ func tusPostHandler(cache UploadCache) handleFunc {
 			}
 
 			fileFlags |= os.O_TRUNC
+			d.event.Detail = detailOverwrite
 		}
 
 		openFile, err := d.user.Fs.OpenFile(r.URL.Path, fileFlags, d.settings.FileMode)
@@ -216,6 +217,12 @@ func tusPostHandler(cache UploadCache) handleFunc {
 		basePath := "/" + strings.Trim(strings.TrimSpace(d.server.BaseURL), "/")
 		if basePath == "/" {
 			basePath = ""
+		}
+
+		// An upload is recorded when it ends, but what it replaces is lost now. An
+		// empty file has nothing else to send.
+		if uploadLength > 0 && d.event.Detail != detailOverwrite {
+			d.event.Action = ""
 		}
 
 		w.Header().Set("Location", basePath+"/api/tus"+r.URL.EscapedPath())
@@ -372,6 +379,8 @@ func tusPatchUpload(w http.ResponseWriter, r *http.Request, d *data, cache Uploa
 	if newOffset >= uploadLength {
 		cache.Complete(file.RealPath())
 		_ = d.RunHook(func() error { return nil }, "upload", r.URL.Path, "", d.user)
+	} else {
+		d.event.Action = ""
 	}
 
 	return http.StatusNoContent, nil
@@ -408,6 +417,7 @@ func tusDeleteHandler(cache UploadCache) handleFunc {
 		}
 
 		cache.Complete(file.RealPath())
+		d.event.Detail = detailUploadCanceled
 
 		return http.StatusNoContent, nil
 	})

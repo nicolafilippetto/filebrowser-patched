@@ -208,12 +208,16 @@ func loginHandler(tokenExpireTime time.Duration) handleFunc {
 			return http.StatusInternalServerError, err
 		}
 
-		var tried *attempt
+		var (
+			tried    *attempt
+			username string
+		)
 		if d.settings.AuthMethod == fbAuth.MethodJSONAuth || d.settings.AuthMethod == fbAuth.MethodHookAuth {
-			username, err := peekUsername(r)
+			username, err = peekUsername(r)
 			if err != nil {
 				return http.StatusForbidden, nil
 			}
+			d.loginAs(username)
 
 			var wait time.Duration
 			if tried, wait = passwordAttempts.begin(r, "user", username); tried == nil {
@@ -232,6 +236,7 @@ func loginHandler(tokenExpireTime time.Duration) handleFunc {
 		if tried != nil {
 			tried.succeeded()
 		}
+		d.event.User, d.event.Detail = user.Username, ""
 
 		// Every login starts a session of its own.
 		d.session, err = newSessionID()
@@ -327,6 +332,7 @@ var signupHandler = func(w http.ResponseWriter, r *http.Request, d *data) (int, 
 		return http.StatusInternalServerError, err
 	}
 
+	d.event.User = user.Username
 	return http.StatusOK, nil
 }
 

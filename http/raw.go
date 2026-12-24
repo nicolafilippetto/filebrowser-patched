@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/filebrowser/filebrowser/v2/audit"
 	"github.com/filebrowser/filebrowser/v2/files"
 	"github.com/filebrowser/filebrowser/v2/fileutils"
 	"github.com/filebrowser/filebrowser/v2/users"
@@ -92,6 +93,10 @@ var rawHandler = withUser(func(w http.ResponseWriter, r *http.Request, d *data) 
 	}
 
 	if !file.IsDir {
+		if r.URL.Query().Get("inline") == "true" {
+			d.event.Action = audit.View
+		}
+		d.record(r, 0, nil)
 		return rawFileHandler(w, r, file)
 	}
 
@@ -179,6 +184,15 @@ func rawDirHandler(w http.ResponseWriter, r *http.Request, d *data, file *files.
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
+
+	if selected := r.URL.Query().Get("files"); selected != "" {
+		// Do not let the visitors of a share write what they want in the log.
+		d.event.Detail = detailSelection
+		if d.event.Action == audit.Download {
+			d.event.Detail = selectedNames(filenames)
+		}
+	}
+	d.record(r, 0, nil)
 
 	commonDir := fileutils.CommonPrefix(filepath.Separator, filenames...)
 

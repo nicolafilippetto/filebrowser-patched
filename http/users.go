@@ -14,6 +14,7 @@ import (
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 
+	"github.com/filebrowser/filebrowser/v2/audit"
 	"github.com/filebrowser/filebrowser/v2/auth"
 	fberrors "github.com/filebrowser/filebrowser/v2/errors"
 	"github.com/filebrowser/filebrowser/v2/users"
@@ -64,6 +65,7 @@ func checkCurrentPassword(w http.ResponseWriter, r *http.Request, d *data, passw
 		return tooManyAttempts(w, wait)
 	}
 	if !users.CheckPwd(password, d.user.Password) {
+		d.event.Result, d.event.Detail = audit.Denied, detailWrongPassword
 		return http.StatusBadRequest, fberrors.ErrCurrentPasswordIncorrect
 	}
 	tried.succeeded()
@@ -75,6 +77,12 @@ func withSelfOrAdmin(fn handleFunc) handleFunc {
 		id, err := getUserID(r)
 		if err != nil {
 			return http.StatusInternalServerError, err
+		}
+
+		if d.event.Action != "" {
+			if user, err := d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, id); err == nil {
+				d.event.Target = user.Username
+			}
 		}
 
 		if d.user.ID != id && !d.user.Perm.Admin {
@@ -165,6 +173,11 @@ var userPostHandler = withAdmin(func(w http.ResponseWriter, r *http.Request, d *
 
 	if req.Data.Password == "" {
 		return http.StatusBadRequest, fberrors.ErrEmptyPassword
+	}
+
+	d.event.Target = req.Data.Username
+	if req.Data.Perm.Admin {
+		d.event.Detail = "+admin"
 	}
 
 	req.Data.Password, err = users.ValidateAndHashPwd(req.Data.Password, d.settings.MinimumPasswordLength)
@@ -277,9 +290,22 @@ func userPutHandler(tokenExpireTime time.Duration) handleFunc {
 			}
 		}
 
+		before, err := d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, d.raw.(uint))
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
+
 		err = d.store.Users.Update(req.Data, req.Which...)
 		if err != nil {
 			return http.StatusInternalServerError, err
+		}
+
+		if after, err := d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, before.ID); err == nil {
+			d.event.Detail = userChanges(before, after)
+			// Such as the order of the files, saved every time it is changed.
+			if d.event.Detail == "" {
+				d.event.Action = ""
+			}
 		}
 
 		// Changing the password ends every session of the user. Hand a new token to

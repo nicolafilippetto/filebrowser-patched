@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/filebrowser/filebrowser/v2/audit"
 	fberrors "github.com/filebrowser/filebrowser/v2/errors"
 	"github.com/filebrowser/filebrowser/v2/files"
 	"github.com/filebrowser/filebrowser/v2/fileutils"
@@ -36,6 +37,10 @@ var resourceGetHandler = withUser(func(w http.ResponseWriter, r *http.Request, d
 	}
 
 	encoding := r.Header.Get("X-Encoding")
+	// Only reading the contents of a file is recorded.
+	if file.IsDir || !d.user.Perm.Download || (file.Content == "" && encoding != "true") {
+		d.event.Action = ""
+	}
 	if file.IsDir {
 		file.Sorting = d.user.Sorting
 		file.ApplySort()
@@ -129,6 +134,10 @@ func resourceDeleteHandler(fileCache FileCache) handleFunc {
 
 func resourcePostHandler(fileCache FileCache) handleFunc {
 	return withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+		if strings.HasSuffix(r.URL.Path, "/") {
+			d.event.Action = audit.CreateDir
+		}
+
 		if !d.user.Perm.Create || !d.Check(r.URL.Path) {
 			return http.StatusForbidden, nil
 		}
@@ -168,6 +177,7 @@ func resourcePostHandler(fileCache FileCache) handleFunc {
 			if err != nil {
 				return errToStatus(err), err
 			}
+			d.event.Detail = detailOverwrite
 		}
 
 		written := false
@@ -237,6 +247,10 @@ func resourcePatchHandler(fileCache FileCache) handleFunc {
 		dst, err := url.QueryUnescape(dst)
 		dst = slashClean(dst)
 		src = slashClean(src)
+		if action == "copy" {
+			d.event.Action = audit.Copy
+		}
+		d.event.Target = d.serverPath(dst)
 		if !d.Check(src) || !d.Check(dst) {
 			return http.StatusForbidden, nil
 		}
@@ -266,10 +280,14 @@ func resourcePatchHandler(fileCache FileCache) handleFunc {
 			}
 			if rename {
 				dst = addVersionSuffix(dst, d.user.Fs)
+				d.event.Target = d.serverPath(dst)
 			}
 
 			if override && !d.user.Perm.Modify {
 				return http.StatusForbidden, nil
+			}
+			if override && dstInfo != nil {
+				d.event.Detail = detailOverwrite
 			}
 		}
 

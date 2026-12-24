@@ -503,3 +503,54 @@ html[dir="rtl"] .credits {
   text-align: right;
   direction: ltr;
 }
+
+/* * * * * * * * * * * * * * * *
+ *         ACTIVITY LOG        *
+ * * * * * * * * * * * * * * * */
+
+.dashboard .row .column.audit {
+  width: 100%;
+}
+
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em 1em;
+  font-size: 0.8em;
+}
+
+.audit-filters label {
+  flex: 1 1 10em;
+}
+
+.audit-filters .audit-search {
+  flex-grow: 3;
+}
+
+.audit-filters .input {
+  height: 3em;
+  margin-top: 0.3em;
+}
+
+.audit table {
+  font-size: 0.9em;
+}
+
+.audit table th,
+.audit table td {
+  padding-right: 1em;
+  vertical-align: top;
+}
+
+.audit .audit-fixed {
+  white-space: nowrap;
+}
+
+.audit .audit-what {
+  min-width: 15em;
+  word-break: break-word;
+}
+
+.audit .audit-refused {
+  color: var(--red);
+}
