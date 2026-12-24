@@ -190,7 +190,7 @@ user created with the credentials from options "username" and "password".`,
 		if err != nil {
 			return err
 		}
-		setupLog(server.Log)
+		logOutput := setupLog(server.Log)
 
 		root, err := filepath.Abs(server.Root)
 		if err != nil {
@@ -248,6 +248,8 @@ user created with the credentials from options "username" and "password".`,
 		srv := &http.Server{
 			Handler:           handler,
 			ReadHeaderTimeout: 60 * time.Second,
+			// Used for the stack of a panic, which is unreadable in one line.
+			ErrorLog: log.New(logOutput, "", log.LstdFlags),
 		}
 
 		go func() {
@@ -397,22 +399,26 @@ func getServerSettings(v *viper.Viper, st *storage.Storage) (*settings.Server, e
 	return server, nil
 }
 
-func setupLog(logMethod string) {
+// setupLog returns the destination of the log, for what has to span many lines.
+func setupLog(logMethod string) io.Writer {
+	var out io.Writer
 	switch logMethod {
 	case "stdout":
-		log.SetOutput(os.Stdout)
+		out = os.Stdout
 	case "stderr":
-		log.SetOutput(os.Stderr)
+		out = os.Stderr
 	case "":
-		log.SetOutput(io.Discard)
+		out = io.Discard
 	default:
-		log.SetOutput(&lumberjack.Logger{
+		out = &lumberjack.Logger{
 			Filename:   logMethod,
 			MaxSize:    100,
 			MaxAge:     14,
 			MaxBackups: 10,
-		})
+		}
 	}
+	log.SetOutput(lineWriter{out})
+	return out
 }
 
 func quickSetup(v *viper.Viper, s *storage.Storage) error {
