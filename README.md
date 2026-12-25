@@ -34,6 +34,7 @@ Fixed, on top of `v2.63.23`:
 - Nothing limited the attempts at guessing a password. See [below](#login-attempts).
 - Anyone could make up the address in the log, or add lines to it, and so have `fail2ban` block somebody else. If you use it, update its [filter](docs/deployment.md#fail2ban) as well.
 - Rules and the permission to download are also enforced where the files are opened, and not only in each page that uses them. Without the permission to download, opening a file says so instead of showing an empty editor.
+- The interface had no Content-Security-Policy. With the one it has now, scripts that are not part of File Browser do not run, not even from an uploaded file, and nothing is loaded from other sites. This includes the images of a Markdown file, which would tell their author who opened it. The editor loaded its languages from a public CDN: they are now in the image.
 - Dependencies with known vulnerabilities. The abandoned library that resized the images was replaced.
 
 Which changes this behavior:

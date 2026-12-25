@@ -25,6 +25,19 @@ filebrowser config set --branding.name "My Name" \
 >
 > If you are using Docker, you need to mount a volume with the `branding` directory in order for it to be accessible from within the container.
 
+### Custom Styles
+
+The interface does not load anything from other sites. If your `custom.css` uses fonts or images from one, such as Google Fonts, download them into the `img` directory of the branding folder and refer to them from there:
+
+```css
+@font-face {
+  font-family: "My Font";
+  src: url("img/my-font.woff2");
+}
+```
+
+For the same reason, a reverse proxy cannot add its own scripts to the page, and other sites cannot show it in a frame.
+
 ### Custom Icons
 
 To replace the default logotype and favicons, you need to create an `img` directory under the branding directory. The structure of this directory must mimic the one from the [default logotypes](https://github.com/filebrowser/filebrowser/tree/master/frontend/public/img):

@@ -64,6 +64,7 @@ func handleWithStaticData(w http.ResponseWriter, _ *http.Request, d *data, fSys 
 		}
 	}
 
+	var reCaptchaHost string
 	if d.settings.AuthMethod == auth.MethodJSONAuth {
 		raw, err := d.store.Auth.Get(d.settings.AuthMethod)
 		if err != nil {
@@ -76,11 +77,20 @@ func handleWithStaticData(w http.ResponseWriter, _ *http.Request, d *data, fSys 
 			data["ReCaptcha"] = auther.ReCaptcha.Key != "" && auther.ReCaptcha.Secret != ""
 			data["ReCaptchaHost"] = auther.ReCaptcha.Host
 			data["ReCaptchaKey"] = auther.ReCaptcha.Key
+			if data["ReCaptcha"] == true {
+				reCaptchaHost = auther.ReCaptcha.Host
+			}
 		}
 	}
 
 	// The template encodes it, as it is inside of a script.
 	data["Json"] = maps.Clone(data)
+
+	nonce := newNonce()
+	data["Nonce"] = nonce
+	w.Header().Set("Content-Security-Policy", pagePolicy(nonce, reCaptchaHost))
+	// The nonce is good for one page only.
+	w.Header().Set("Cache-Control", "no-store")
 
 	fileContents, err := fs.ReadFile(fSys, file)
 	if err != nil {

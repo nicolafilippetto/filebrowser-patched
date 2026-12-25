@@ -172,10 +172,14 @@ onMounted(() => {
     }
   });
 
+  // See aceFiles in vite.config.ts.
   ace.config.set(
     "basePath",
-    `https://cdn.jsdelivr.net/npm/ace-builds@${ace_version}/src-min-noconflict/`
+    import.meta.env.DEV
+      ? "/node_modules/ace-builds/src-min-noconflict"
+      : window.__prependStaticUrl(`assets/ace-${ace_version}`)
   );
+  ace.config.set("loadWorkerFromBlob", false);
 
   if (!layoutStore.loading) {
     initEditor(fileContent);
