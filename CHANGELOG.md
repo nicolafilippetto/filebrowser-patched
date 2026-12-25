@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file. See [commit
 - Optional two-factor authentication, which each user can turn on and administrators can require or reset. See the [README](README.md#two-factor-authentication).
 - Removed the interactive shell and the hooks that ran commands. The options about them are ignored.
 - The rules and the permission to download are also enforced where the files are opened. Without that permission, opening a file says so instead of showing an empty editor.
+- The actions that build the images are pinned to exact versions, and Go 1.27.5 or later is needed.
 
 If you use `fail2ban`, update its [filter](docs/deployment.md#fail2ban) to also count the wrong codes.
 

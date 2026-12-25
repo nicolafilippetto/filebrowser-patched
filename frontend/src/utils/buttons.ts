@@ -8,17 +8,17 @@ function loading(button: string) {
     return;
   }
 
-  if (el.innerHTML == "autorenew" || el.innerHTML == "done") {
+  if (el.textContent == "autorenew" || el.textContent == "done") {
     return;
   }
 
-  el.dataset.icon = el.innerHTML;
+  el.dataset.icon = el.textContent;
   el.style.opacity = "0";
 
   setTimeout(() => {
     if (el) {
       el.classList.add("spin");
-      el.innerHTML = "autorenew";
+      el.textContent = "autorenew";
       el.style.opacity = "1";
     }
   }, 100);
@@ -39,7 +39,7 @@ function done(button: string) {
   setTimeout(() => {
     if (el !== null) {
       el.classList.remove("spin");
-      el.innerHTML = el?.dataset?.icon || "";
+      el.textContent = el?.dataset?.icon || "";
       el.style.opacity = "1";
     }
   }, 100);
@@ -60,7 +60,7 @@ function success(button: string) {
   setTimeout(() => {
     if (el !== null) {
       el.classList.remove("spin");
-      el.innerHTML = "done";
+      el.textContent = "done";
       el.style.opacity = "1";
     }
     setTimeout(() => {
@@ -68,7 +68,7 @@ function success(button: string) {
 
       setTimeout(() => {
         if (el !== null) {
-          el.innerHTML = el?.dataset?.icon || "";
+          el.textContent = el?.dataset?.icon || "";
           el.style.opacity = "1";
         }
       }, 100);

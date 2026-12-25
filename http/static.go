@@ -2,13 +2,13 @@ package fbhttp
 
 import (
 	"compress/gzip"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
 	"io"
 	"io/fs"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"path"
@@ -79,12 +79,8 @@ func handleWithStaticData(w http.ResponseWriter, _ *http.Request, d *data, fSys 
 		}
 	}
 
-	b, err := json.Marshal(data)
-	if err != nil {
-		return http.StatusInternalServerError, err
-	}
-
-	data["Json"] = template.JS(strings.ReplaceAll(string(b), `'`, `\'`))
+	// The template encodes it, as it is inside of a script.
+	data["Json"] = maps.Clone(data)
 
 	fileContents, err := fs.ReadFile(fSys, file)
 	if err != nil {
