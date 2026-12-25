@@ -1,0 +1,29 @@
+.two-factor {
+  text-align: center;
+}
+
+.two-factor code {
+  display: inline-block;
+  padding: 0.2em 0.4em;
+  color: var(--textPrimary);
+  background: var(--divider);
+  border-radius: 0.2em;
+  user-select: all;
+}
+
+.two-factor ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13em, 1fr));
+  gap: 0.4em;
+  margin: 1em 0;
+  padding: 0;
+  list-style: none;
+}
+
+#login .two-factor p {
+  cursor: default;
+  text-align: center;
+  color: var(--textPrimary);
+  text-transform: none;
+  font-weight: 400;
+}

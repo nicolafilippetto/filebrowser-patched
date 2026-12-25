@@ -8,6 +8,7 @@ import (
 	"github.com/filebrowser/filebrowser/v2/settings"
 	"github.com/filebrowser/filebrowser/v2/share"
 	"github.com/filebrowser/filebrowser/v2/storage"
+	"github.com/filebrowser/filebrowser/v2/twofactor"
 	"github.com/filebrowser/filebrowser/v2/users"
 )
 
@@ -29,10 +30,11 @@ func NewStorage(db *storm.DB) (*storage.Storage, error) {
 	}
 
 	return &storage.Storage{
-		Auth:     authStore,
-		Users:    userStore,
-		Share:    shareStore,
-		Settings: settingsStore,
-		Sessions: sessionsStore,
+		Auth:      authStore,
+		Users:     userStore,
+		Share:     shareStore,
+		Settings:  settingsStore,
+		Sessions:  sessionsStore,
+		TwoFactor: twofactor.NewStorage(twoFactorBackend{db: db}),
 	}, nil
 }

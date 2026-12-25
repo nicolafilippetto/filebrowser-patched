@@ -4,7 +4,7 @@
 >
 > This is an **unofficial** fork of [File Browser](https://github.com/filebrowser/filebrowser), which was archived in September 2026. It is not affiliated with or endorsed by its authors.
 >
-> It only receives security and bug fixes, and what helps to keep it safe, such as the [activity log](#activity-log). It is maintained on a best-effort basis, without any guarantee.
+> It only receives security and bug fixes, and what helps to keep it safe, such as the [activity log](#activity-log) and [two-factor authentication](#two-factor-authentication). It is maintained on a best-effort basis, without any guarantee.
 
 File Browser provides a file managing interface within a specified directory and it can be used to upload, delete, preview and edit your files.
 
@@ -54,6 +54,29 @@ These failed attempts are allowed every 15 minutes. After that, the answer is `4
 Restarting File Browser resets the counters. They apply to users with a password and to password-protected shares, but not to `proxy` authentication.
 
 Behind a reverse proxy, it has to send the address of the client in `X-Forwarded-For`, or everybody shares the same limits. The header is only trusted when the proxy connects from a private address. See the [example for nginx](docs/deployment.md#behind-nginx).
+
+## Two-factor authentication
+
+Besides the password, a user can be asked for the 6-digit code that an app on their phone shows, such as Google Authenticator, Microsoft Authenticator or Aegis. It is optional and off until somebody turns it on:
+
+- Users do it for themselves in *Settings → Profile Settings*, except those who are not allowed to change their password, as these are usually shared accounts.
+- Administrators can require it for a user in *Settings → User Management*. Whoever does not have it yet is logged out, and sets it up at the next login. The list of users tells who has it.
+
+Setting it up gives 10 recovery codes, each good for one login without the phone. Without those either, an administrator can reset it from the page of the user. If no administrator can log in, stop File Browser and run `filebrowser users reset2fa <username>` with the same `--database`, such as:
+
+```sh
+docker compose stop filebrowser
+docker compose run --rm --entrypoint filebrowser filebrowser users reset2fa admin --database /database/filebrowser.db
+docker compose up -d filebrowser
+```
+
+Good to know:
+
+- After 5 wrong codes on a user, the next ones are refused for up to 15 minutes.
+- The clock of the server has to be right, within half a minute.
+- It applies to logins with a password, and not to `proxy` and `hook` authentication nor to shares.
+- The official image ignores it: going back to it means logging in with only the password.
+- The secrets of the apps are in the database, so keep its backups safe. `users export` leaves them out.
 
 ## Activity log
 

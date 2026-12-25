@@ -45,6 +45,10 @@
         </div>
       </form>
     </div>
+
+    <div v-if="authMethod === 'json' && user && !isNew" class="column">
+      <two-factor-user :key="user.id" :userId="user.id" />
+    </div>
   </div>
 </template>
 
@@ -52,6 +56,7 @@
 import { useAuthStore } from "@/stores/auth";
 import { useLayoutStore } from "@/stores/layout";
 import { users as api, settings } from "@/api";
+import TwoFactorUser from "@/components/settings/TwoFactorUser.vue";
 import UserForm from "@/components/settings/UserForm.vue";
 import Errors from "@/views/Errors.vue";
 import { computed, inject, onMounted, ref, watch } from "vue";

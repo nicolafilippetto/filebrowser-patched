@@ -17,15 +17,18 @@ var usersRmCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: withStore(func(_ *cobra.Command, args []string, st *store) error {
 		username, id := parseUsernameOrID(args[0])
-		var err error
-
 		if username != "" {
-			err = st.Users.Delete(username)
-		} else {
-			err = st.Users.Delete(id)
+			user, err := st.Users.Get("", false, username)
+			if err != nil {
+				return err
+			}
+			id = user.ID
 		}
 
-		if err != nil {
+		if err := st.Users.Delete(id); err != nil {
+			return err
+		}
+		if err := st.TwoFactor.Delete(id); err != nil {
 			return err
 		}
 		fmt.Println("user deleted successfully")

@@ -27,6 +27,7 @@ Users management utility.
 * [filebrowser users find](filebrowser-users-find.md)	 - Find a user by username or id
 * [filebrowser users import](filebrowser-users-import.md)	 - Import users from a file
 * [filebrowser users ls](filebrowser-users-ls.md)	 - List all users.
+* [filebrowser users reset2fa](filebrowser-users-reset2fa.md)	 - Remove the two-factor authentication of a user
 * [filebrowser users rm](filebrowser-users-rm.md)	 - Delete a user by username or id
 * [filebrowser users update](filebrowser-users-update.md)	 - Updates an existing user
 

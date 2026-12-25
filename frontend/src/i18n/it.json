@@ -177,8 +177,8 @@
     "override": "Overwrite",
     "skip": "Skip",
     "forbiddenError": "Forbidden Error",
-    "currentPassword": "Your password",
-    "currentPasswordMessage": "Enter your password to validate this action."
+    "currentPassword": "La tua password",
+    "currentPasswordMessage": "Inserisci la tua password per confermare questa operazione."
   },
   "search": {
     "images": "Immagini",
@@ -270,7 +270,7 @@
     "userUpdated": "Utente aggiornato!",
     "username": "Nome utente",
     "users": "Utenti",
-    "currentPassword": "Your Current Password",
+    "currentPassword": "La tua password attuale",
     "activityLog": "Registro attività",
     "activityHelp": "Le operazioni fatte tramite File Browser, conservate per {days} giorni. Le modifiche fatte direttamente sul disco del server non passano da qui.",
     "activityUnavailable": "Le attività non vengono registrate: non è stato possibile aprire il registro. Il motivo è nella console del server.",
@@ -321,7 +321,13 @@
       "wrongPassword": "password errata",
       "noPassword": "senza password",
       "password": "password",
-      "permanent": "senza scadenza"
+      "permanent": "senza scadenza",
+      "wrongCode": "codice errato",
+      "recoveryCode": "con un codice di recupero",
+      "twoFactorOn": "verifica in due passaggi attivata",
+      "twoFactorOff": "verifica in due passaggi disattivata",
+      "twoFactorRequired": "verifica in due passaggi obbligatoria",
+      "twoFactorOptional": "verifica in due passaggi facoltativa"
     }
   },
   "sidebar": {
@@ -346,5 +352,38 @@
     "minutes": "Minuti",
     "seconds": "Secondi",
     "unit": "Unità di tempo"
+  },
+  "twoFactor": {
+    "title": "Verifica in due passaggi",
+    "short": "Due passaggi",
+    "enabled": "Attiva",
+    "notEnabled": "Non attiva",
+    "missing": "Da configurare",
+    "codesLeft": "Codici di recupero rimasti: {count}.",
+    "enableHelp": "Oltre alla password verrà chiesto un codice generato da un'app sul telefono, come Google Authenticator, Microsoft Authenticator o Aegis. Per iniziare inserisci la tua password.",
+    "changeHelp": "Per cambiare telefono, avere nuovi codici di recupero o disattivarla, servono la tua password e un codice.",
+    "isRequired": "È obbligatoria per il tuo utente: l'ha deciso un amministratore.",
+    "scan": "Inquadra questo codice con l'app di autenticazione del telefono.",
+    "typeSecret": "Se non puoi inquadrarlo, inserisci questa chiave nell'app:",
+    "thenType": "Poi scrivi qui sotto il codice di 6 cifre che mostra l'app.",
+    "code": "Codice",
+    "codeOrRecovery": "Codice dell'app o di recupero",
+    "loginHelp": "Scrivi il codice di 6 cifre dell'app di autenticazione, oppure uno dei codici di recupero.",
+    "confirm": "Conferma",
+    "enable": "Attiva",
+    "disable": "Disattiva",
+    "disabled": "Verifica in due passaggi disattivata",
+    "changePhone": "Cambia telefono",
+    "recoveryCodes": "codici di recupero",
+    "recoveryHelp": "Conserva questi codici in un posto sicuro: non verranno più mostrati. Se perdi il telefono, ognuno permette di entrare una volta sola.",
+    "saved": "Li ho salvati",
+    "wrong": "Password o codice non corretti",
+    "wrongPassword": "Password non corretta",
+    "wrongCode": "Codice non corretto o già usato",
+    "expired": "È passato troppo tempo: inserisci di nuovo la password.",
+    "required": "Obbligatoria per questo utente",
+    "requiredHelp": "Chi non l'ha ancora attivata viene disconnesso, e la configura al prossimo accesso.",
+    "reset": "Azzera",
+    "resetHelp": "Se l'utente ha perso sia il telefono sia i codici di recupero, azzerala: potrà configurarla di nuovo."
   }
 }

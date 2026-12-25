@@ -88,7 +88,7 @@ func TestContentsNeedDownload(t *testing.T) {
 func TestForgottenChecks(t *testing.T) {
 	scope := t.TempDir()
 	writeTree(t, scope, map[string]string{"a.txt": "x"})
-	careless := withUser(func(w http.ResponseWriter, r *http.Request, d *data) (int, error) {
+	careless := withUser(func(_ http.ResponseWriter, r *http.Request, d *data) (int, error) {
 		f, err := d.user.Fs.Open(r.URL.Path)
 		if err != nil {
 			return errToStatus(err), err

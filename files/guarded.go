@@ -63,7 +63,7 @@ func (g *GuardedFs) Name() string { return "GuardedFs" }
 
 func (g *GuardedFs) Open(name string) (afero.File, error) {
 	if !g.contents || !g.allowed(name) {
-		info, err := g.Fs.Stat(name)
+		info, err := g.Stat(name)
 		if err != nil {
 			return nil, err
 		}
@@ -105,7 +105,7 @@ func (g *GuardedFs) Mkdir(name string, perm os.FileMode) error {
 // MkdirAll does nothing if the directory exists, which is how it is called
 // before writing a file. The rules may deny it and still allow the file.
 func (g *GuardedFs) MkdirAll(path string, perm os.FileMode) error {
-	if info, err := g.Fs.Stat(path); err != nil || !info.IsDir() {
+	if info, err := g.Stat(path); err != nil || !info.IsDir() {
 		if err := g.check("mkdir", path); err != nil {
 			return err
 		}
@@ -159,7 +159,7 @@ func (g *GuardedFs) LstatIfPossible(name string) (os.FileInfo, bool, error) {
 	if lstater, ok := g.Fs.(afero.Lstater); ok {
 		return lstater.LstatIfPossible(name)
 	}
-	info, err := g.Fs.Stat(name)
+	info, err := g.Stat(name)
 	return info, false, err
 }
 

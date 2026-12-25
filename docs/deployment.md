@@ -74,7 +74,7 @@ before = common.conf
 
 [Definition]
 datepattern = ^%%Y/%%m/%%d %%H:%%M:%%S
-failregex   = ^\s*/api/login: 403 <HOST> <nil>$
+failregex   = ^\s*/api/login(?:/2fa)?: 403 <HOST> <nil>$
 ```
 
 ### Jail Configuration

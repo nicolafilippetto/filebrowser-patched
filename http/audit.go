@@ -27,6 +27,13 @@ const (
 	detailPassword       = "password"
 	detailNoPassword     = "noPassword"
 	detailPermanent      = "permanent"
+
+	detailWrongCode         = "wrongCode"
+	detailRecoveryCode      = "recoveryCode"
+	detailTwoFactorOn       = "twoFactorOn"
+	detailTwoFactorOff      = "twoFactorOff"
+	detailTwoFactorRequired = "twoFactorRequired"
+	detailTwoFactorOptional = "twoFactorOptional"
 )
 
 // audited records what fn does as the given action. The handlers add what they

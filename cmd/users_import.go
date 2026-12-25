@@ -67,6 +67,10 @@ list or set it to 0.`,
 				if err != nil {
 					return err
 				}
+				err = st.TwoFactor.Delete(user.ID)
+				if err != nil {
+					return err
+				}
 			}
 		}
 

@@ -52,18 +52,31 @@ type authToken struct {
 	// Session is the login the token descends from. It is kept across renewals,
 	// so that logging out ends all of them.
 	Session string `json:"sid"`
-	// Credential ties the token to the password it was obtained with, so that
-	// changing it ends every session of the user. See credentialFingerprint.
+	// Credential ties the token to the password and the second factor it was
+	// obtained with, so that changing them ends every session of the user. See
+	// credentialFingerprint.
 	Credential string `json:"cred"`
 	jwt.RegisteredClaims
 }
 
-// credentialFingerprint identifies the current password of the user without
-// revealing its hash, as anyone can read the contents of a token.
-func credentialFingerprint(key []byte, user *users.User) string {
+// credentialFingerprint identifies the current password and second factor, if
+// any, of the user without revealing them, as anyone can read the contents of a
+// token.
+func credentialFingerprint(key []byte, user *users.User, secondFactor string) string {
 	mac := hmac.New(sha256.New, key)
 	fmt.Fprintf(mac, "credential:%d:%s", user.ID, user.Password)
+	if secondFactor != "" {
+		fmt.Fprintf(mac, ":%s", secondFactor)
+	}
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16])
+}
+
+// deriveKey returns a key for another purpose, so that what is signed with one
+// is not good for the other.
+func deriveKey(key []byte, purpose string) []byte {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(purpose))
+	return mac.Sum(nil)
 }
 
 func newSessionID() (string, error) {
@@ -173,9 +186,12 @@ func withUser(fn handleFunc) handleFunc {
 		d.serveAs(user)
 
 		// A token is good for as long as its session was not ended and the user
-		// keeps the password. The ones issued by versions that did not track
+		// keeps the password and the second factor. The ones issued by versions that did not track
 		// either are refused: whoever holds them only has to log in again.
-		fingerprint := credentialFingerprint(d.settings.Key, d.user)
+		fingerprint, err := d.credential(d.user)
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
 		if tk.Session == "" || d.store.Sessions.IsRevoked(tk.Session) ||
 			subtle.ConstantTimeCompare([]byte(tk.Credential), []byte(fingerprint)) != 1 {
 			w.Header().Del("X-Renew-Token")
@@ -238,6 +254,16 @@ func loginHandler(tokenExpireTime time.Duration) handleFunc {
 			tried.succeeded()
 		}
 		d.event.User, d.event.Detail = user.Username, ""
+
+		asked, err := askSecondFactor(w, d, user)
+		if asked {
+			// It is recorded once the code is known to be right or wrong.
+			d.event.Action = ""
+			return 0, err
+		}
+		if err != nil {
+			return http.StatusInternalServerError, err
+		}
 
 		// Every login starts a session of its own.
 		d.session, err = newSessionID()
@@ -370,7 +396,26 @@ func printToken(w http.ResponseWriter, _ *http.Request, d *data, user *users.Use
 	return 0, nil
 }
 
+// startNewSession hands a new token to a user that changed their credentials,
+// which ends all of their sessions, so that it is only logged out everywhere
+// else.
+func startNewSession(w http.ResponseWriter, d *data, user *users.User, tokenExpirationTime time.Duration) (err error) {
+	if d.session, err = newSessionID(); err != nil {
+		return err
+	}
+	token, err := signedToken(d, user, tokenExpirationTime)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("X-New-Token", token)
+	return nil
+}
+
 func signedToken(d *data, user *users.User, tokenExpirationTime time.Duration) (string, error) {
+	credential, err := d.credential(user)
+	if err != nil {
+		return "", err
+	}
 	claims := &authToken{
 		User: userInfo{
 			ID:                    user.ID,
@@ -387,7 +432,7 @@ func signedToken(d *data, user *users.User, tokenExpirationTime time.Duration) (
 			AceEditorTheme:        user.AceEditorTheme,
 		},
 		Session:    d.session,
-		Credential: credentialFingerprint(d.settings.Key, user),
+		Credential: credential,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(tokenExpirationTime)),

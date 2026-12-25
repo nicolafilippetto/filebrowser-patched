@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## 2026.12.3 (2026-12-25)
+
+- Optional two-factor authentication, which each user can turn on and administrators can require or reset. See the [README](README.md#two-factor-authentication).
+- Removed the interactive shell and the hooks that ran commands. The options about them are ignored.
+- The rules and the permission to download are also enforced where the files are opened. Without that permission, opening a file says so instead of showing an empty editor.
+
+If you use `fail2ban`, update its [filter](docs/deployment.md#fail2ban) to also count the wrong codes.
+
 ## 2026.12.2 (2026-12-24)
 
 - Activity log that administrators can search, kept for 180 days or for `FB_AUDIT_RETENTION_DAYS`. See the [README](README.md#activity-log).

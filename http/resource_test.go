@@ -107,7 +107,7 @@ func signToken(t *testing.T, perm users.Permissions, key []byte) string {
 	claims := &authToken{
 		User:       userInfo{ID: 1, Username: "u", Perm: perm},
 		Session:    "test-session",
-		Credential: credentialFingerprint(key, &users.User{ID: 1, Password: "pw"}),
+		Credential: credentialFingerprint(key, &users.User{ID: 1, Password: "pw"}, ""),
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(time.Now().Add(-time.Minute)),
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),

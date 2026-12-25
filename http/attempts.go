@@ -46,6 +46,10 @@ type attemptCount struct {
 // attemptLimiter counts the failed attempts at guessing a password. It lives in
 // memory: restarting File Browser forgets them.
 type attemptLimiter struct {
+	// perPair and perAccount are maxAttemptsPerPair and maxAttemptsPerAccount,
+	// unless what is guessed needs others.
+	perPair, perAccount int
+
 	mu     sync.Mutex
 	now    func() time.Time
 	counts map[attemptKey]attemptCount
@@ -54,6 +58,9 @@ type attemptLimiter struct {
 
 func newAttemptLimiter() *attemptLimiter {
 	return &attemptLimiter{
+		perPair:    maxAttemptsPerPair,
+		perAccount: maxAttemptsPerAccount,
+
 		now:    time.Now,
 		counts: map[attemptKey]attemptCount{},
 		known:  map[attemptKey]time.Time{},
@@ -92,10 +99,10 @@ func (l *attemptLimiter) begin(r *http.Request, kind, name string) (*attempt, ti
 			wait = max(wait, c.expires.Sub(now))
 		}
 	}
-	check(a.pair, maxAttemptsPerPair)
+	check(a.pair, l.perPair)
 	check(a.client, maxAttemptsPerClient)
 	if !now.Before(l.known[a.pair]) {
-		check(a.account, maxAttemptsPerAccount)
+		check(a.account, l.perAccount)
 	}
 	if wait > 0 {
 		return nil, wait

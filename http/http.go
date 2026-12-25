@@ -51,6 +51,7 @@ func NewHandler(
 
 	tokenExpirationTime := server.GetTokenExpirationTime(DefaultTokenExpirationTime)
 	api.Handle("/login", monkey(audited(audit.Login, loginHandler(tokenExpirationTime)), ""))
+	api.Handle("/login/2fa", monkey(audited(audit.Login, loginCodeHandler(tokenExpirationTime)), "")).Methods("POST")
 	api.Handle("/signup", monkey(audited(audit.Signup, signupHandler), ""))
 	api.Handle("/renew", monkey(renewHandler(tokenExpirationTime), ""))
 	api.Handle("/logout", monkey(audited(audit.Logout, logoutHandler(tokenExpirationTime)), "")).Methods("POST")
@@ -61,6 +62,12 @@ func NewHandler(
 	users.Handle("/{id:[0-9]+}", monkey(audited(audit.UserEdit, userPutHandler(tokenExpirationTime)), "")).Methods("PUT")
 	users.Handle("/{id:[0-9]+}", monkey(userGetHandler, "")).Methods("GET")
 	users.Handle("/{id:[0-9]+}", monkey(audited(audit.UserDelete, userDeleteHandler), "")).Methods("DELETE")
+	users.Handle("/2fa", monkey(twoFactorListHandler, "")).Methods("GET")
+	users.Handle("/{id:[0-9]+}/2fa", monkey(twoFactorGetHandler, "")).Methods("GET")
+	users.Handle("/{id:[0-9]+}/2fa", monkey(audited(audit.UserEdit, twoFactorBeginHandler), "")).Methods("POST")
+	users.Handle("/{id:[0-9]+}/2fa/confirm", monkey(audited(audit.UserEdit, twoFactorConfirmHandler(tokenExpirationTime)), "")).Methods("POST")
+	users.Handle("/{id:[0-9]+}/2fa", monkey(audited(audit.UserEdit, twoFactorRequireHandler), "")).Methods("PUT")
+	users.Handle("/{id:[0-9]+}/2fa", monkey(audited(audit.UserEdit, twoFactorDeleteHandler(tokenExpirationTime)), "")).Methods("DELETE")
 
 	api.PathPrefix("/resources/recursive").Handler(monkey(resourceGetRecursiveHandler, "/api/resources/recursive")).Methods("GET")
 	api.PathPrefix("/resources").Handler(monkey(audited(audit.View, resourceGetHandler), "/api/resources")).Methods("GET")

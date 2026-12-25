@@ -152,6 +152,12 @@ var userDeleteHandler = withSelfOrAdmin(func(w http.ResponseWriter, r *http.Requ
 		return errToStatus(err), err
 	}
 
+	if d.store.TwoFactor != nil {
+		if err := d.store.TwoFactor.Delete(d.raw.(uint)); err != nil {
+			return http.StatusInternalServerError, err
+		}
+	}
+
 	return http.StatusOK, nil
 })
 
@@ -308,23 +314,16 @@ func userPutHandler(tokenExpireTime time.Duration) handleFunc {
 			}
 		}
 
-		// Changing the password ends every session of the user. Hand a new token to
-		// the one that did it, so that it is only logged out everywhere else.
+		// Changing the password ends every session of the user.
 		if req.Data.ID == d.user.ID {
 			user, err := d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, d.user.ID)
 			if err != nil {
 				return http.StatusInternalServerError, err
 			}
 			if user.Password != d.user.Password {
-				d.session, err = newSessionID()
-				if err != nil {
+				if err := startNewSession(w, d, user, tokenExpireTime); err != nil {
 					return http.StatusInternalServerError, err
 				}
-				token, err := signedToken(d, user, tokenExpireTime)
-				if err != nil {
-					return http.StatusInternalServerError, err
-				}
-				w.Header().Set("X-New-Token", token)
 			}
 		}
 

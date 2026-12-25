@@ -52,7 +52,7 @@ export async function login(
   username: string,
   password: string,
   recaptcha: string
-) {
+): Promise<TwoFactorChallenge | null> {
   const data = { username, password, recaptcha };
 
   const res = await fetch(`${baseURL}/api/login`, {
@@ -65,14 +65,49 @@ export async function login(
 
   const body = await res.text();
 
+  if (res.status === 401) {
+    return JSON.parse(body);
+  }
+
   if (res.status === 200) {
     parseToken(body);
-  } else {
+    return null;
+  }
+
+  throw new StatusError(body || `${res.status} ${res.statusText}`, res.status);
+}
+
+// loginWithCode is the second step of a login. It returns the recovery codes if
+// the second factor was just set up.
+export async function loginWithCode(
+  challenge: string,
+  code: string
+): Promise<string[]> {
+  const res = await fetch(`${baseURL}/api/login/2fa`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ challenge, code }),
+  });
+
+  const body = await res.text();
+
+  if (res.status !== 200) {
     throw new StatusError(
       body || `${res.status} ${res.statusText}`,
       res.status
     );
   }
+
+  if (!res.headers.get("Content-Type")?.startsWith("application/json")) {
+    parseToken(body);
+    return [];
+  }
+
+  const { token, recoveryCodes } = JSON.parse(body);
+  parseToken(token);
+  return recoveryCodes;
 }
 
 export async function renew(jwt: string) {
