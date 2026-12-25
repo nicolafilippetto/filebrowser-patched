@@ -274,7 +274,7 @@ func ResolvePath(fsys afero.Fs, p string) (resolved string, ok bool) {
 	}
 
 	target, tail := afero.FullBaseFsPath(base, p), ""
-	resolved, err := filepath.EvalSymlinks(target)
+	actual, err := filepath.EvalSymlinks(target)
 	for hops := 0; errors.Is(err, fs.ErrNotExist); {
 		if fi, lerr := os.Lstat(target); lerr == nil && IsSymlink(fi.Mode()) {
 			if hops++; hops > maxSymlinkHops {
@@ -299,13 +299,13 @@ func ResolvePath(fsys afero.Fs, p string) (resolved string, ok bool) {
 			}
 			target, tail = parent, filepath.Join(filepath.Base(target), tail)
 		}
-		resolved, err = filepath.EvalSymlinks(target)
+		actual, err = filepath.EvalSymlinks(target)
 	}
 	if err != nil {
 		return "", false
 	}
 
-	rel, err := filepath.Rel(root, filepath.Join(resolved, tail))
+	rel, err := filepath.Rel(root, filepath.Join(actual, tail))
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", false
 	}
