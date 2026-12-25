@@ -161,7 +161,6 @@ const actions = [
   "userEdit",
   "userDelete",
   "settingsEdit",
-  "command",
 ];
 const results = ["ok", "denied", "blocked", "failed"];
 
@@ -249,7 +248,7 @@ const userName = (event: AuditEvent) => {
 
 const notes = (event: AuditEvent) => {
   // These are the names of files and what was typed.
-  if (["download", "command"].includes(event.action)) return event.detail;
+  if (event.action === "download") return event.detail;
   const all = (event.detail || "")
     .split(", ")
     .filter(Boolean)

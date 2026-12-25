@@ -5,6 +5,5 @@ import * as settings from "./settings";
 import * as pub from "./pub";
 import * as audit from "./audit";
 import search from "./search";
-import commands from "./commands";
 
-export { files, share, users, settings, audit, pub, commands, search };
+export { files, share, users, settings, audit, pub, search };

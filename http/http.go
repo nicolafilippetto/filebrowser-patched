@@ -89,7 +89,6 @@ func NewHandler(
 	api.PathPrefix("/raw").Handler(monkey(audited(audit.Download, rawHandler), "/api/raw")).Methods("GET")
 	api.PathPrefix("/preview/{size}/{path:.*}").
 		Handler(monkey(audited(audit.View, previewHandler(imgSvc, fileCache, server.EnableThumbnails, server.ResizePreview)), "/api/preview")).Methods("GET")
-	api.PathPrefix("/command").Handler(monkey(audited(audit.Command, commandsHandler), "/api/command")).Methods("GET")
 	api.PathPrefix("/search").Handler(monkey(searchHandler, "/api/search")).Methods("GET")
 	api.PathPrefix("/subtitle").Handler(monkey(audited(audit.View, subtitleHandler), "/api/subtitle")).Methods("GET")
 

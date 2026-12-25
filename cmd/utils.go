@@ -249,14 +249,11 @@ func jsonYamlArg(cmd *cobra.Command, args []string) error {
 	}
 }
 
-// convertCmdStrToCmdArray checks if cmd string is blank (whitespace included)
-// then returns empty string array, else returns the split word array of cmd.
-// This is to ensure the result will never be []string{""}
-func convertCmdStrToCmdArray(cmd string) []string {
-	var cmdArray []string
-	trimmedCmdStr := strings.TrimSpace(cmd)
-	if trimmedCmdStr != "" {
-		cmdArray = strings.Split(trimmedCmdStr, " ")
+// commandsWereRemoved keeps accepting the flags of the features that ran
+// commands, which are gone, so that whoever still sets them is not left with a
+// server that does not start.
+func commandsWereRemoved(flags *pflag.FlagSet, names ...string) {
+	for _, name := range names {
+		_ = flags.MarkDeprecated(name, "running commands was removed, it has no effect")
 	}
-	return cmdArray
 }

@@ -73,21 +73,6 @@ func TestFailedUploadDoesNotDelete(t *testing.T) {
 		}
 	})
 
-	t.Run("file the upload did not open", func(t *testing.T) {
-		scope := t.TempDir()
-		writeTree(t, scope, map[string]string{"a.txt": "keep"})
-		st := scopedUserStorage(t, scope, perm, testKey)
-		if err := st.Settings.Save(&settings.Settings{Key: testKey, Commands: map[string][]string{
-			"before_upload": {"filebrowser-hook-command-that-does-not-exist"},
-		}}); err != nil {
-			t.Fatal(err)
-		}
-		serve(st, &settings.Server{EnableExec: true}, post, http.MethodPost, "/a.txt?override=true", token, strings.NewReader("x"))
-		if data, _ := os.ReadFile(filepath.Join(scope, "a.txt")); string(data) != "keep" {
-			t.Fatalf("file lost to an upload that never started: %q", data)
-		}
-	})
-
 	t.Run("partial file is still cleaned up", func(t *testing.T) {
 		scope := t.TempDir()
 		st := scopedUserStorage(t, scope, perm, testKey)
@@ -119,38 +104,6 @@ func TestSubtitleSizeIsBounded(t *testing.T) {
 		if rec.Code != http.StatusRequestEntityTooLarge {
 			t.Errorf("%s = %d; want 413", name, rec.Code)
 		}
-	}
-}
-
-// GHSA-39cx-23x9-5c8p
-func TestCommandsAreRefusedBeforeUpgrading(t *testing.T) {
-	for name, tc := range map[string]struct {
-		enabled bool
-		perm    users.Permissions
-	}{
-		"not enabled":   {false, users.Permissions{Execute: true}},
-		"no permission": {true, users.Permissions{}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			st := scopedUserStorage(t, t.TempDir(), tc.perm, testKey)
-			srv := httptest.NewServer(handle(commandsHandler, "", st, &settings.Server{EnableExec: tc.enabled}))
-			defer srv.Close()
-			req, _ := http.NewRequest(http.MethodGet, srv.URL+"/", http.NoBody)
-			for k, v := range map[string]string{
-				"X-Auth": signToken(t, tc.perm, testKey), "Connection": "Upgrade", "Upgrade": "websocket",
-				"Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==",
-			} {
-				req.Header.Set(k, v)
-			}
-			res, err := http.DefaultClient.Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			res.Body.Close()
-			if res.StatusCode != http.StatusForbidden {
-				t.Errorf("status = %d; want 403", res.StatusCode)
-			}
-		})
 	}
 }
 

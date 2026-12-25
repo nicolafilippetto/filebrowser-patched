@@ -70,7 +70,6 @@ const (
 	UserEdit      Action = "userEdit"
 	UserDelete    Action = "userDelete"
 	SettingsEdit  Action = "settingsEdit"
-	Command       Action = "command"
 )
 
 // Result is how it ended.

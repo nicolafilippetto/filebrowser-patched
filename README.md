@@ -37,6 +37,7 @@ Fixed, on top of `v2.63.23`:
 
 Which changes this behavior:
 
+- **Running commands was removed**: the interactive shell and the hooks before and after each event, [unsafe by design](https://github.com/filebrowser/filebrowser/issues/5199) and off by default. The options about them are accepted and ignored, and what was configured stays in the database, in case you go back. The only program that File Browser still starts is the one of the [`hook` authentication](docs/authentication.md), if you choose it from the command line.
 - A symbolic link to a path that a rule denies is denied too, and not listed.
 - Deleting, moving or renaming a shared file removes its share. Its link stopped working before as well, but came back to life with the next file of that name.
 - Subtitles over 10 MiB are not converted.
@@ -81,7 +82,6 @@ sudo install -o 1000 -g 1000 -m 640 /dev/null /path/to/database/filebrowser.audi
 
 ## Known limitations
 
-- **Command execution, runner and hooks** are off by default and must stay so: they are [unsafe by design](https://github.com/filebrowser/filebrowser/issues/5199), and that was not addressed.
 - A renewed token does not invalidate the previous one, which lasts until it expires (2 hours by default) unless the user logs out.
 - Uploads are not scanned.
 - If it is reachable from the internet, put it behind a reverse proxy with TLS, or a VPN.

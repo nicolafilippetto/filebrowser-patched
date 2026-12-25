@@ -6,10 +6,8 @@ require (
 	github.com/asdine/storm/v3 v3.2.1
 	github.com/asticode/go-astisub v0.45.0
 	github.com/dsoprea/go-exif/v3 v3.0.1
-	github.com/flynn/go-shlex v0.0.0-20150515145356-3f9db97f8568
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/gorilla/mux v1.8.1
-	github.com/gorilla/websocket v1.5.3
 	github.com/jellydator/ttlcache/v3 v3.4.1
 	github.com/maruel/natural v1.3.2
 	github.com/marusama/semaphore/v2 v2.5.0

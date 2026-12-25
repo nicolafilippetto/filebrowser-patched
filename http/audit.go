@@ -71,7 +71,7 @@ func (d *data) record(r *http.Request, status int, err error) {
 
 	switch e.Action {
 	case audit.Upload, audit.Edit, audit.CreateDir, audit.Copy, audit.Move, audit.Delete,
-		audit.Download, audit.View, audit.ShareCreate, audit.Command:
+		audit.Download, audit.View, audit.ShareCreate:
 		if e.Path == "" {
 			e.Path = d.serverPath(r.URL.Path)
 		}
@@ -155,7 +155,7 @@ func selectedNames(paths []string) string {
 
 // userChanges lists what changed of a user, leaving out the preferences.
 func userChanges(before, after *users.User) string {
-	relevant := []string{"username", "password", "scope", "lockPassword", "commands", "rules"}
+	relevant := []string{"username", "password", "scope", "lockPassword", "rules"}
 	changes := slices.DeleteFunc(changedFields(*before, *after), func(field string) bool {
 		return !slices.Contains(relevant, field)
 	})

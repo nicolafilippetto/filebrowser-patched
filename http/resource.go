@@ -119,9 +119,7 @@ func resourceDeleteHandler(fileCache FileCache) handleFunc {
 			return errToStatus(err), err
 		}
 
-		err = d.RunHook(func() error {
-			return d.user.Fs.RemoveAll(r.URL.Path)
-		}, "delete", r.URL.Path, "", d.user)
+		err = d.user.Fs.RemoveAll(r.URL.Path)
 		revokeShares()
 
 		if err != nil {
@@ -144,9 +142,7 @@ func resourcePostHandler(fileCache FileCache) handleFunc {
 
 		// Directories creation on POST.
 		if strings.HasSuffix(r.URL.Path, "/") {
-			err := d.RunHook(func() error {
-				return d.user.Fs.MkdirAll(r.URL.Path, d.settings.DirMode)
-			}, "upload", r.URL.Path, "", d.user)
+			err := d.user.Fs.MkdirAll(r.URL.Path, d.settings.DirMode)
 			return errToStatus(err), err
 		}
 
@@ -180,18 +176,10 @@ func resourcePostHandler(fileCache FileCache) handleFunc {
 			d.event.Detail = detailOverwrite
 		}
 
-		written := false
-		err = d.RunHook(func() error {
-			info, opened, writeErr := writeFile(d.user.Fs, r.URL.Path, r.Body, d.settings.FileMode, d.settings.DirMode)
-			written = opened
-			if writeErr != nil {
-				return writeErr
-			}
-
-			etag := fmt.Sprintf(`"%x%x"`, info.ModTime().UnixNano(), info.Size())
-			w.Header().Set("ETag", etag)
-			return nil
-		}, "upload", r.URL.Path, "", d.user)
+		info, written, err := writeFile(d.user.Fs, r.URL.Path, r.Body, d.settings.FileMode, d.settings.DirMode)
+		if err == nil {
+			setETag(w, info)
+		}
 
 		// Clean up only the file this request wrote. The removal must never be
 		// recursive, nor touch something the upload did not get to open: neither
@@ -225,16 +213,10 @@ var resourcePutHandler = withUser(func(w http.ResponseWriter, r *http.Request, d
 		return http.StatusBadRequest, fmt.Errorf("cannot save %s: not a regular file", r.URL.Path)
 	}
 
-	err = d.RunHook(func() error {
-		info, _, writeErr := writeFile(d.user.Fs, r.URL.Path, r.Body, d.settings.FileMode, d.settings.DirMode)
-		if writeErr != nil {
-			return writeErr
-		}
-
-		etag := fmt.Sprintf(`"%x%x"`, info.ModTime().UnixNano(), info.Size())
-		w.Header().Set("ETag", etag)
-		return nil
-	}, "save", r.URL.Path, "", d.user)
+	info, _, err := writeFile(d.user.Fs, r.URL.Path, r.Body, d.settings.FileMode, d.settings.DirMode)
+	if err == nil {
+		setETag(w, info)
+	}
 
 	return errToStatus(err), err
 })
@@ -300,9 +282,7 @@ func resourcePatchHandler(fileCache FileCache) handleFunc {
 			revokeShares = trackShares(d, src)
 		}
 
-		err = d.RunHook(func() error {
-			return patchAction(r.Context(), action, src, dst, d, fileCache)
-		}, action, src, dst, d.user)
+		err = patchAction(r.Context(), action, src, dst, d, fileCache)
 		revokeShares()
 
 		return errToStatus(err), err
@@ -382,6 +362,10 @@ func addVersionSuffix(source string, afs afero.Fs) string {
 	}
 
 	return source
+}
+
+func setETag(w http.ResponseWriter, info os.FileInfo) {
+	w.Header().Set("ETag", fmt.Sprintf(`"%x%x"`, info.ModTime().UnixNano(), info.Size()))
 }
 
 // writeFile writes in to dst. opened reports whether dst was opened, and so
