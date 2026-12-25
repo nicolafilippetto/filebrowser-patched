@@ -116,7 +116,7 @@ const thumbnailUrl = computed(() => {
 });
 
 const isThumbsEnabled = computed(() => {
-  return enableThumbs;
+  return enableThumbs && (props.readOnly || authStore.user?.perm.download);
 });
 
 const humanSize = () => {

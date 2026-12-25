@@ -33,6 +33,7 @@ Fixed, on top of `v2.63.23`:
 - The preview of a crafted image, or even of a large TIFF, could use up all the memory of the server and stop it.
 - Nothing limited the attempts at guessing a password. See [below](#login-attempts).
 - Anyone could make up the address in the log, or add lines to it, and so have `fail2ban` block somebody else. If you use it, update its [filter](docs/deployment.md#fail2ban) as well.
+- Rules and the permission to download are also enforced where the files are opened, and not only in each page that uses them. Without the permission to download, opening a file says so instead of showing an empty editor.
 - Dependencies with known vulnerabilities. The abandoned library that resized the images was replaced.
 
 Which changes this behavior:

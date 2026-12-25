@@ -96,7 +96,8 @@
       "semicolon": "Semicolon (;)",
       "both": "Both (,) and (;)"
     },
-    "fileEncoding": "File Encoding"
+    "fileEncoding": "File Encoding",
+    "noContents": "You are not allowed to see the contents of the files."
   },
   "help": {
     "click": "select file or directory",

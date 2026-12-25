@@ -267,7 +267,7 @@ func (i *FileInfo) detectType(modify, saveContent, readHeader bool, calcImgRes b
 	case strings.HasPrefix(mimetype, "image"):
 		i.Type = "image"
 		if calcImgRes {
-			resolution, err := calculateImageResolution(i.Fs, i.Path)
+			resolution, err := calculateImageResolution(WithContents(i.Fs), i.Path)
 			if err != nil {
 				log.Printf("Error calculating image resolution: %v", err)
 			} else {
@@ -325,7 +325,7 @@ func calculateImageResolution(fSys afero.Fs, filePath string) (*ImageResolution,
 }
 
 func (i *FileInfo) readFirstBytes() []byte {
-	reader, err := i.Fs.Open(i.Path)
+	reader, err := WithContents(i.Fs).Open(i.Path)
 	if err != nil {
 		log.Print(err)
 		i.Type = "blob"
@@ -460,7 +460,7 @@ func (i *FileInfo) readListing(checker rules.Checker, readHeader bool, calcImgRe
 		}
 
 		if !file.IsDir && file.IsRegular() && strings.HasPrefix(mime.TypeByExtension(file.Extension), "image/") && calcImgRes {
-			resolution, err := calculateImageResolution(file.Fs, file.Path)
+			resolution, err := calculateImageResolution(WithContents(file.Fs), file.Path)
 			if err != nil {
 				log.Printf("Error calculating resolution for image %s: %v", file.Path, err)
 			} else {

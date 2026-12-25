@@ -34,6 +34,7 @@ import {
 } from "vue";
 import { files as api } from "@/api";
 import { storeToRefs } from "pinia";
+import { useAuthStore } from "@/stores/auth";
 import { useFileStore } from "@/stores/file";
 import { useLayoutStore } from "@/stores/layout";
 
@@ -43,12 +44,14 @@ import Errors from "@/views/Errors.vue";
 import { useI18n } from "vue-i18n";
 import { useRoute } from "vue-router";
 import FileListing from "@/views/files/FileListing.vue";
+import NoContents from "@/views/files/NoContents.vue";
 import { StatusError } from "@/api/utils";
 import { name } from "../utils/constants";
 
 const Editor = defineAsyncComponent(() => import("@/views/files/Editor.vue"));
 const Preview = defineAsyncComponent(() => import("@/views/files/Preview.vue"));
 
+const authStore = useAuthStore();
 const layoutStore = useLayoutStore();
 const fileStore = useFileStore();
 
@@ -69,6 +72,9 @@ const currentView = computed(() => {
 
   if (fileStore.req.isDir) {
     return FileListing;
+  } else if (!authStore.user?.perm.download) {
+    // Seeing a file is downloading it, so the server sends no contents.
+    return NoContents;
   } else if (fileStore.req.extension.toLowerCase() === ".csv") {
     // CSV files use Preview for table view, unless ?edit=true
     if (route.query.edit === "true") {

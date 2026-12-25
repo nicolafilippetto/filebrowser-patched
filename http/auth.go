@@ -163,13 +163,14 @@ func withUser(fn handleFunc) handleFunc {
 			w.Header().Add("X-Renew-Token", "true")
 		}
 
-		d.user, err = d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, tk.User.ID)
+		user, err := d.store.Users.Get(d.server.Root, d.server.FollowExternalSymlinks, tk.User.ID)
 		if errors.Is(err, fberrors.ErrNotExist) {
 			return http.StatusUnauthorized, nil
 		}
 		if err != nil {
 			return http.StatusInternalServerError, err
 		}
+		d.serveAs(user)
 
 		// A token is good for as long as its session was not ended and the user
 		// keeps the password. The ones issued by versions that did not track

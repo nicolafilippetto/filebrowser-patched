@@ -115,6 +115,17 @@ func (d *data) rulePath(path string) string {
 	return path
 }
 
+// serveAs makes user the one that the request acts as. From then on, the files
+// are only within reach of what the rules and the permissions of the user allow.
+func (d *data) serveAs(user *users.User) {
+	d.user = user
+	d.setFs(user.Fs)
+}
+
+func (d *data) setFs(fsys afero.Fs) {
+	d.user.Fs = files.NewGuardedFs(fsys, d.CheckRules, d.user.Perm.Download)
+}
+
 func handle(fn handleFunc, prefix string, store *storage.Storage, server *settings.Server) http.Handler {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for k, v := range globalHeaders {

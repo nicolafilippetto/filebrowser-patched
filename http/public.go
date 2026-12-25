@@ -44,7 +44,7 @@ var withHashFile = func(fn handleFunc) handleFunc {
 			return http.StatusForbidden, nil
 		}
 
-		d.user = user
+		d.serveAs(user)
 		d.event.Path = d.serverPath(link.Path)
 
 		file, err := files.NewFileInfo(&files.FileOptions{
@@ -80,7 +80,7 @@ var withHashFile = func(fn handleFunc) handleFunc {
 		// points elsewhere in the owner's scope — outside the share — must not be
 		// followed.
 		d.checkerFs = d.user.Fs
-		d.user.Fs = files.NewFs(d.user.Fs, basePath, d.server.FollowExternalSymlinks)
+		d.setFs(files.NewFs(d.user.Fs, basePath, d.server.FollowExternalSymlinks))
 
 		// the filesystem is now rebased onto basePath, so paths handed to the
 		// rule checker are relative to it. Resolve them back to the user's
