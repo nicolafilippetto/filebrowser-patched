@@ -20,7 +20,7 @@
   "dependencies": {
     "@chenfengyuan/vue-number-input": "^2.0.1",
     "@vueuse/core": "^14.4.0",
-    "@vueuse/integrations": "^14.4.0",
+    "@vueuse/integrations": "^15.1.0",
     "ace-builds": "^1.45.2",
     "csv-parse": "^7.0.2",
     "dayjs": "^1.11.23",
