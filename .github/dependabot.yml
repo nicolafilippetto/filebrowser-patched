@@ -8,6 +8,11 @@ updates:
     directory: /frontend
     schedule: { interval: weekly }
     groups: { frontend: { update-types: [minor, patch] } }
+    ignore:
+      # marked-katex-extension does not support 0.19 yet, and 0.18.11 was
+      # published by mistake with breaking changes.
+      - dependency-name: katex
+        versions: [">0.18.10"]
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }

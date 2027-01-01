@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## 2027.1.1 (2027-01-01)
+
+- Updated the libraries of the interface and the tools that build it. This includes `minimatch` (GHSA-p9q2-3w37-w9wr, GHSA-69rp-mmxg-f33g), which only checks the code and was never part of the images.
+- Removed a library that was not used.
+
 ## 2026.12.3 (2026-12-25)
 
 - Optional two-factor authentication, which each user can turn on and administrators can require or reset. See the [README](README.md#two-factor-authentication).
